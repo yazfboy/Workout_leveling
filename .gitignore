@@ -10,9 +10,8 @@ coverage/
 .agents/
 .mcp.json
 .multiagents/
-.env
-.env.local
-.env.*.local
+.env*
+!.env.example
 
 # Logs & OS files
 *.log
@@ -28,3 +27,12 @@ android/local.properties
 android/captures/
 android/.idea/
 *.iml
+
+# Release APKs & Android signing artifacts (never commit binaries or keystores)
+release/
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
+
