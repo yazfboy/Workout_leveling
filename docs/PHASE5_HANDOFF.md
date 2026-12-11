@@ -52,8 +52,8 @@ Các file APK bàn giao được đặt cục bộ trong thư mục `release/` (
 
 | Artifact | Dung lượng | SHA-256 | Kết quả xác minh |
 | --- | --- | --- | --- |
-| `release/workout-leveling-v1.0-debug.apk` | 4.1 MB (`4,298,362` bytes) | `0a12168c82b0ba8d23d69feb868810042736f85e4fdc78c84ae4462a538dcafd` | `apksigner verify` **PASS** (v1, v2) |
-| `release/workout-leveling-v1.0-release-signed.apk` | 3.2 MB (`3,333,473` bytes) | `316389e713fac173b59e29adf9bb9580f49764ec6d16dd616b23bd02675fc87d` | `zipalign -c -p 4` **PASS**; `apksigner verify` **PASS** (v1, v2, v3, RSA 2048-bit, **không có cờ `DEBUGGABLE`**) |
+| `release/workout-leveling-v1.0-debug.apk` | 4.3 MB (`4,512,629` bytes) | `bee4526f96d7d3450fe28307ccc83e296ebb69a3c59d3067f49e6c0eae47a989` | `apksigner verify` **PASS** (v1, v2) |
+| `release/workout-leveling-v1.0-release-signed.apk` | 3.2 MB (`3,345,761` bytes) | `5c034944b56cb3d3242d9e8bf5067b25fe5bcb4bb85c753c3daa0d3f0c5a0554` | `zipalign -c -p 4` **PASS**; `apksigner verify` **PASS** (v1, v2, v3, RSA 2048-bit, **không có cờ `DEBUGGABLE`**) |
 | `release/SHA256SUMS.txt` | 221 bytes | — | Chứa checksum SHA-256 của cả 2 file APK |
 
 > **Lưu ý về khóa ký phát hành:** Bản `release/workout-leveling-v1.0-release-signed.apk` trong thư mục cục bộ `release/` được ký bằng keystore kiểm thử nội bộ lưu ngoài kho Git (`~/.cache/android-qa/workout-leveling-release.keystore`). Khi phát hành chính thức lên Google Play hoặc tới người dùng cuối, cần ký lại từ `app-release-unsigned.apk` bằng **production release keystore riêng** theo đúng quy trình `zipalign` → `apksigner sign` → `apksigner verify` trong [README.md](../README.md).
@@ -106,6 +106,7 @@ Các file APK bàn giao được đặt cục bộ trong thư mục `release/` (
 - Đường tích hợp OpenAI-compatible HTTP (`POST /v1/chat/completions`, Bearer auth, lọc PII, chuẩn hóa JSON schema, xử lý lỗi 500/429/timeout/empty/malformed) đã được xác minh đầu-cuối qua `server/aiProxy.ts` + `server/qaStubServer.ts`.
 - Phiên nghiệm thu chưa chạy với API key trả phí thật; khi triển khai thực tế chỉ cần thiết lập `AI_API_KEY`, `AI_BASE_URL` và `AI_MODEL` phía server (xem mục 5 trong [README.md](../README.md)).
 
-### 5.3. Cập nhật hoàn thiện UI/Motion/Background sau bàn giao & Lưu ý còn lại (Non-blocking)
-1. **Đã xử lý ở bản nâng cấp UI/UX & Motion:** Đã bổ sung `.safe-area-top` (`env(safe-area-inset-top)`) cho Android 15 edge-to-edge, inline SVG `<link rel="icon">` (0 lỗi `404 /favicon.ico`), sửa accessibility `aria-labelledby` cho nhóm mục tiêu trong bộ lọc gợi ý, thêm nền khí quyển đa lớp `AmbientBackground`, biểu đồ radar 4 trục `StatRadarChart`, `AnimatedNumber`, live % progress bar trên Quest, tinh giản câu chữ (0 jargon `Phase 1–4`), và đồng bộ lại cả 2 bản APK debug/release + GitHub Pages (44/44 test PASS, 0 console error ở 390px / 768px / 1280px và `prefers-reduced-motion`).
-2. **Lưu ý nhỏ còn lại (Non-blocking):** Đồng bộ mã badge `empty_response` phía client khi proxy trả HTTP `502` với `body.code === "empty_response"`.
+### 5.3. Cập nhật hoàn thiện UI/Motion/Background & Bảng xếp hạng sau bàn giao
+1. **Bản nâng cấp UI/UX & Motion:** Đã bổ sung `.safe-area-top` (`env(safe-area-inset-top)`) cho Android 15 edge-to-edge, inline SVG `<link rel="icon">` (0 lỗi `404 /favicon.ico`), sửa accessibility `aria-labelledby` cho nhóm mục tiêu trong bộ lọc gợi ý, thêm nền khí quyển đa lớp `AmbientBackground`, biểu đồ radar 4 trục `StatRadarChart`, `AnimatedNumber`, live % progress bar trên Quest, tinh giản câu chữ (0 jargon `Phase 1–5`).
+2. **Tính năng Bảng xếp hạng Chiến lực (`Xếp hạng`):** Bổ sung 8 chỉ tiêu xếp hạng (`Lực chiến`, `Thể lực gốc`, `Cấp độ & XP`, `Boss`, `STR/VIT/END/AGI`), 16 mốc chuẩn Hiệp hội minh bạch, Top 3 Podium, mục tiêu đối thủ kế tiếp, kỷ lục cá nhân và mã chia sẻ bạn bè `WL1-...` (lưu cô lập tại `workout_leveling_leaderboard_v1`, chống gian lận biên chỉ số & prototype pollution); thanh điều hướng 7 tab responsive `4+3` trên mobile `390px` và 1 hàng trên `768px`/`1280px`. Reviewer **APPROVED** và QA Web **PASS 100%** (**58/58** test tự động, 0 tràn ngang trên 21 lượt đo `3 viewport × 7 tab`, 0 lỗi console, đã đồng bộ lại 2 bản APK debug/release & GitHub Pages).
+3. **Lưu ý nhỏ còn lại (Non-blocking):** Đồng bộ mã badge `empty_response` phía client khi proxy trả HTTP `502` với `body.code === "empty_response"`.

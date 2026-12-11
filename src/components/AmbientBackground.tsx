@@ -15,7 +15,7 @@ interface TabPalette {
   moteClass: string;
 }
 
-const TAB_PALETTES: Record<'system' | 'boss' | 'inventory', TabPalette> = {
+const TAB_PALETTES: Record<'system' | 'boss' | 'inventory' | 'leaderboard', TabPalette> = {
   system: {
     orbA: 'bg-sky-500/[0.12]',
     orbB: 'bg-blue-600/[0.11]',
@@ -39,6 +39,14 @@ const TAB_PALETTES: Record<'system' | 'boss' | 'inventory', TabPalette> = {
     scanClass: 'via-violet-400/20',
     spotlightColor: 'rgba(139, 92, 246, 0.06)',
     moteClass: 'bg-violet-200',
+  },
+  leaderboard: {
+    orbA: 'bg-amber-500/[0.10]',
+    orbB: 'bg-sky-500/[0.11]',
+    orbC: 'bg-blue-600/[0.08]',
+    scanClass: 'via-amber-300/20',
+    spotlightColor: 'rgba(245, 158, 11, 0.055)',
+    moteClass: 'bg-amber-200',
   },
 };
 
@@ -67,9 +75,12 @@ const MICRO_MOTES: {
   { id: 13, left: '72%', top: '42%', size: 2, duration: '24s', delay: '-10s', opacity: 0.2, drift: '-11px' },
 ];
 
-function getPaletteKey(activeTab: AppTabId): 'system' | 'boss' | 'inventory' {
+function getPaletteKey(
+  activeTab: AppTabId,
+): 'system' | 'boss' | 'inventory' | 'leaderboard' {
   if (activeTab === 'boss') return 'boss';
   if (activeTab === 'inventory') return 'inventory';
+  if (activeTab === 'leaderboard') return 'leaderboard';
   return 'system';
 }
 

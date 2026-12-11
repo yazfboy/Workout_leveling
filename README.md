@@ -13,6 +13,7 @@
 | **Phase 3 — Boss, Rơi đồ, Kho & Trang bị** | Đấu 3 Boss nguyên gốc (`Kaelen`, `Voryn`, `Zephyra`) phân thắng/thua; tỉ lệ rơi đồ từ Quest mới hoàn thành & Boss thắng có hỗ trợ **Seed RNG tái lập kiểm chứng**; Kho đồ + 3 ô trang bị (`Vũ khí`, `Giáp`, `Phụ kiện`) với **5 nội tại số học** tính chỉ số hiệu lực tách biệt hoàn toàn với chỉ số gốc Phase 1. | **PASS** (Web & APK) |
 | **Phase 4 — Gợi ý Nguồn web & AI** | Gợi ý bài tập và lịch tập (**1–7 buổi nằm gọn trong đúng 1 tuần**) từ **Nguồn web Wikimedia thật** (chạy trực tiếp không cần API key trên cả Web tĩnh & Android APK) và **đường AI Proxy tùy chọn** phía server (`server/aiProxy.ts`) với bảo vệ **ZERO PII**, lọc nghiêm URL `https://` an toàn, cho phép sửa/hủy bản nháp và lưu nguyên tử 1 lần; khi dịch vụ lỗi vẫn lập lịch thủ công bình thường. | **PASS** (Web & APK) |
 | **Phase 5 — Đóng gói & Nghiệm thu E2E** | Đóng gói Web production và Android APK (**Debug** & **Signed Release** đã `zipalign` + `apksigner verify`), nghiệm thu end-to-end toàn tuyến từ kiểm tra đầu vào → lập lịch/gợi ý → Quest/XP → Boss/Loot → Trang bị/Nội tại → lưu bền vững sau tải lại / đóng cưỡng bức ứng dụng. | **PASS** (Web & APK) |
+| **Mở rộng — Bảng xếp hạng Chiến lực & Giao diện Obsidian** | Bảng xếp hạng theo 8 chỉ tiêu (`Lực chiến`, `Thể lực gốc`, `Cấp độ & XP`, `Boss`, `STR/VIT/END/AGI`), 16 mốc chuẩn Hiệp hội minh bạch, Top 3 Podium, theo dõi kỷ lục cá nhân & đối thủ kế tiếp, chia sẻ/nhập bạn bè bằng mã `WL1-...` chống gian lận; giao diện tối giản-khoa học với biểu đồ Radar 4 trục và nền khí quyển đa lớp. | **PASS** (Web & APK) |
 
 ### Phạm vi ngoài bản đầu
 - Không tự động đếm, đo hay xác minh kết quả tập luyện qua GPS, camera, cảm biến điện thoại hoặc thiết bị đeo.
@@ -33,12 +34,14 @@ workout_leveling/
 │   │   ├── workoutEngine.ts    # Lịch tập, Quest, công thức XP & chống trùng (Phase 2)
 │   │   ├── phase3Engine.ts     # Boss, PRNG tái lập, loot, trang bị & 5 nội tại số học (Phase 3)
 │   │   ├── phase4Engine.ts     # Lọc ZERO PII, sắp lịch 1–7 buổi/tuần, kiểm duyệt URL & bản nháp (Phase 4)
-│   │   └── __tests__/          # 44 test tự động (phase1, phase2, phase3, phase4, phase4.integration)
-│   ├── storage/                # 4 lớp lưu trữ localStorage tách biệt (read-before-write + rollback)
+│   │   ├── leaderboardEngine.ts # Xếp hạng 8 chỉ tiêu, 16 mốc chuẩn & mã chia sẻ bạn bè WL1-...
+│   │   └── __tests__/          # 58 test tự động (phase1–4, phase4.integration, leaderboard)
+│   ├── storage/                # 5 lớp lưu trữ localStorage tách biệt (read-before-write + rollback)
 │   │   ├── profileStorage.ts   # workout_leveling_phase1_v1
 │   │   ├── phase2Storage.ts    # workout_leveling_phase2_v1
 │   │   ├── phase3Storage.ts    # workout_leveling_phase3_v1
-│   │   └── phase4Storage.ts    # workout_leveling_phase4_v1
+│   │   ├── phase4Storage.ts    # workout_leveling_phase4_v1
+│   │   └── leaderboardStorage.ts # workout_leveling_leaderboard_v1
 │   ├── services/               # Dịch vụ gợi ý Nguồn web (Wikimedia API) & gọi AI Proxy tùy chọn
 │   │   ├── webSuggestionService.ts
 │   │   └── aiSuggestionService.ts
@@ -60,7 +63,7 @@ workout_leveling/
 
 ## 3. Tách biệt lưu trữ cục bộ (`localStorage`)
 
-Dữ liệu người dùng được tách thành **4 khóa độc lập, tương thích ngược hoàn toàn**:
+Dữ liệu người dùng được tách thành **5 khóa độc lập, tương thích ngược hoàn toàn**:
 
 | Khóa `localStorage` | Module quản lý | Dữ liệu lưu trữ |
 | --- | --- | --- |
@@ -68,6 +71,7 @@ Dữ liệu người dùng được tách thành **4 khóa độc lập, tương
 | `workout_leveling_phase2_v1` | `src/storage/phase2Storage.ts` | Danh sách buổi tập, trạng thái Quest, kết quả hoàn thành, sổ cái XP (`xpLedger`) chống thưởng trùng. |
 | `workout_leveling_phase3_v1` | `src/storage/phase3Storage.ts` | Lịch sử đấu Boss (`bossHistory`), sổ cái xét rơi đồ (`lootLedger`), kho đồ (`inventory`), 3 ô trang bị (`equipped`), và Seed RNG tùy chọn. |
 | `workout_leveling_phase4_v1` | `src/storage/phase4Storage.ts` | Siêu dữ liệu chống nhập trùng bản nháp gợi ý (`importedDrafts`) cho cơ chế lưu nguyên tử 1 lần. |
+| `workout_leveling_leaderboard_v1` | `src/storage/leaderboardStorage.ts` | Danh sách bạn bè nhập bằng mã `WL1-...` và kỷ lục cá nhân (`personalBest`: lực chiến cao nhất & hạng tốt nhất). |
 
 Mọi thao tác ghi quan trọng đều áp dụng **read-before-write** và **rollback về snapshot cũ** khi gặp lỗi bộ nhớ (`QuotaExceededError`), đảm bảo không cộng XP giả hoặc phát vật phẩm trùng.
 

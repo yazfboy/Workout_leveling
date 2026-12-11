@@ -4,6 +4,7 @@ import { AmbientBackground } from './components/AmbientBackground';
 import { BossArenaView } from './components/BossArenaView';
 import { CharacterStatusSheet } from './components/CharacterStatusSheet';
 import { InventoryEquipmentView } from './components/InventoryEquipmentView';
+import { LeaderboardView } from './components/LeaderboardView';
 import { ProfileAssessmentForm } from './components/ProfileAssessmentForm';
 import { ScheduleManager } from './components/ScheduleManager';
 import { SuggestionStudioView } from './components/SuggestionStudioView';
@@ -14,6 +15,13 @@ import {
 } from './components/TodayQuestsView';
 import { EMPTY_PROFILE_DRAFT } from './domain/constants';
 import { formatLocalDateKey } from './domain/dateUtils';
+import { BENCHMARK_HUNTERS } from './domain/leaderboardConstants';
+import {
+  buildSelfLeaderboardEntry,
+  computeUpdatedPersonalBest,
+  rankLeaderboardEntries,
+} from './domain/leaderboardEngine';
+import type { LeaderboardMutationOutcome, LeaderboardState } from './domain/leaderboardTypes';
 import type {
   Phase2State,
   QuestInputDraft,
@@ -46,6 +54,13 @@ import type {
 } from './domain/types';
 import { validateProfileDraft } from './domain/validation';
 import { calculateLevelProgress, getTodayActiveQuests } from './domain/workoutEngine';
+import {
+  importFriendCodeInStorage,
+  LEADERBOARD_STORAGE_KEY,
+  loadLeaderboardState,
+  removeFriendInStorage,
+  syncPersonalBestInStorage,
+} from './storage/leaderboardStorage';
 import {
   createSessionInStorage,
   loadPhase2State,
@@ -87,6 +102,7 @@ function resolveInitialTab(hasProfile: boolean, hasSessions: boolean): AppTabId 
       stored === 'suggest' ||
       stored === 'boss' ||
       stored === 'inventory' ||
+      stored === 'leaderboard' ||
       stored === 'profile'
     ) {
       return stored;
@@ -131,6 +147,10 @@ export function App() {
   );
   // Phase 4 state (strictly isolated in workout_leveling_phase4_v1)
   const [phase4State, setPhase4State] = useState<Phase4State>(() => loadPhase4State());
+  // Leaderboard state (strictly isolated in workout_leveling_leaderboard_v1)
+  const [leaderboardState, setLeaderboardState] = useState<LeaderboardState>(() =>
+    loadLeaderboardState(),
+  );
   const [todayKey, setTodayKey] = useState<string>(() => formatLocalDateKey());
   const [suggestionContext, setSuggestionContext] = useState<SuggestionRequestContext>(() =>
     buildSanitizedSuggestionContext(loadHunterRecord()?.profile ?? null, undefined, formatLocalDateKey()),
@@ -184,6 +204,9 @@ export function App() {
       if (event.key === PHASE4_STORAGE_KEY || event.key === null) {
         setPhase4State(loadPhase4State());
       }
+      if (event.key === LEADERBOARD_STORAGE_KEY || event.key === null) {
+        setLeaderboardState(loadLeaderboardState());
+      }
     };
 
     const handleVisibility = () => {
@@ -191,6 +214,7 @@ export function App() {
         syncClock();
         setPhase2State(loadPhase2State());
         setPhase4State(loadPhase4State());
+        setLeaderboardState(loadLeaderboardState());
         const recovered = flushPendingQuestLootsInStorage();
         setPhase3State(recovered.state);
         setPendingQuestLoots(recovered.remainingPending);
@@ -229,6 +253,48 @@ export function App() {
     () => new Set(phase4State.importedDrafts.map((entry) => entry.draftId)),
     [phase4State.importedDrafts],
   );
+
+  const selfLeaderboardEntry = useMemo(
+    () =>
+      buildSelfLeaderboardEntry(
+        savedRecord,
+        effectiveStatsBreakdown,
+        levelProgress,
+        phase3State,
+      ),
+    [savedRecord, effectiveStatsBreakdown, levelProgress, phase3State],
+  );
+
+  const globalSelfPositionAll = useMemo(() => {
+    const rows = rankLeaderboardEntries(
+      [selfLeaderboardEntry, ...BENCHMARK_HUNTERS, ...leaderboardState.friends],
+      'effective_power',
+      { scope: 'all', rankFilter: 'all' },
+    );
+    return rows.find((row) => row.isSelf)?.position ?? null;
+  }, [selfLeaderboardEntry, leaderboardState.friends]);
+
+  // Auto-sync personal best strictly when self stats or global rank improve
+  useEffect(() => {
+    const hasProfile = Boolean(savedRecord);
+    const nextPersonalBest = computeUpdatedPersonalBest(
+      leaderboardState.personalBest,
+      selfLeaderboardEntry,
+      globalSelfPositionAll,
+      hasProfile,
+    );
+    if (nextPersonalBest === leaderboardState.personalBest) {
+      return;
+    }
+    const result = syncPersonalBestInStorage(
+      selfLeaderboardEntry,
+      globalSelfPositionAll,
+      hasProfile,
+    );
+    if (result.updated) {
+      setLeaderboardState(result.state);
+    }
+  }, [savedRecord, selfLeaderboardEntry, globalSelfPositionAll, leaderboardState.personalBest]);
 
   // Phase 1 handlers (unchanged storage key workout_leveling_phase1_v1)
   const handleClearFieldError = (field: ValidationFieldKey) => {
@@ -368,6 +434,19 @@ export function App() {
     return outcome;
   };
 
+  // Leaderboard handlers (strictly isolated in workout_leveling_leaderboard_v1)
+  const handleImportFriendCode = (rawCode: string): LeaderboardMutationOutcome => {
+    const outcome = importFriendCodeInStorage(rawCode);
+    setLeaderboardState(outcome.state);
+    return outcome;
+  };
+
+  const handleRemoveFriend = (friendId: string): LeaderboardMutationOutcome => {
+    const outcome = removeFriendInStorage(friendId);
+    setLeaderboardState(outcome.state);
+    return outcome;
+  };
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative isolate flex min-h-screen flex-col text-slate-100">
@@ -449,6 +528,18 @@ export function App() {
               onEquipItem={handleEquipItem}
               onUnequipSlot={handleUnequipSlot}
               onOpenBosses={() => handleSelectTab('boss')}
+            />
+          )}
+
+          {activeTab === 'leaderboard' && (
+            <LeaderboardView
+              key="tab-leaderboard"
+              selfEntry={selfLeaderboardEntry}
+              hasProfile={Boolean(savedRecord)}
+              leaderboardState={leaderboardState}
+              onImportFriendCode={handleImportFriendCode}
+              onRemoveFriend={handleRemoveFriend}
+              onOpenProfile={() => handleSelectTab('profile')}
             />
           )}
 
