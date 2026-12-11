@@ -67,7 +67,7 @@ export const EQUIPMENT_CATALOG: EquipmentCatalogItem[] = [
     passive: {
       id: 'base_str_30plus',
       name: 'Ý Chí Bất Khuất',
-      conditionText: 'Chỉ số gốc STR (Phase 1) đạt từ 30 trở lên.',
+      conditionText: 'Chỉ số gốc STR đạt từ 30 trở lên.',
       effectText: '+5 STR',
     },
     artworkId: 'iron_greatsword',
@@ -91,7 +91,7 @@ export const EQUIPMENT_CATALOG: EquipmentCatalogItem[] = [
     passive: {
       id: 'base_vit_25plus',
       name: 'Pháo Đài Bền Bỉ',
-      conditionText: 'Chỉ số gốc VIT (Phase 1) đạt từ 25 trở lên.',
+      conditionText: 'Chỉ số gốc VIT đạt từ 25 trở lên.',
       effectText: '+6 VIT, +4 END',
     },
     artworkId: 'titan_plate',

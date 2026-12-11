@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
+import { AmbientBackground } from './components/AmbientBackground';
 import { BossArenaView } from './components/BossArenaView';
 import { CharacterStatusSheet } from './components/CharacterStatusSheet';
 import { InventoryEquipmentView } from './components/InventoryEquipmentView';
@@ -369,7 +370,8 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="bg-system-grid flex min-h-screen flex-col text-slate-100">
+      <div className="relative isolate flex min-h-screen flex-col text-slate-100">
+        <AmbientBackground activeTab={activeTab} />
         <SystemHeader
           activeTab={activeTab}
           onSelectTab={handleSelectTab}
@@ -381,7 +383,7 @@ export function App() {
           inventoryCount={phase3State.inventory.length}
         />
 
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        <main className="mx-auto w-full max-w-5xl flex-1 px-3 py-5 sm:px-6 sm:py-7">
           {activeTab === 'quests' && (
             <TodayQuestsView
               key="tab-quests"
@@ -474,9 +476,8 @@ export function App() {
             ))}
         </main>
 
-        <footer className="border-t border-slate-800/80 py-4 text-center text-xs text-slate-500">
-          Workout Leveling — Phase 4 (Gợi ý từ Nguồn web &amp; AI). Quy tắc chỉ số, lịch tập,
-          XP, Boss, Trang bị và Gợi ý dùng chung Web &amp; Android WebView.
+        <footer className="border-t border-slate-800/70 py-4 text-center text-xs text-slate-400">
+          Workout Leveling · Dữ liệu lưu cục bộ trên thiết bị
         </footer>
       </div>
     </MotionConfig>

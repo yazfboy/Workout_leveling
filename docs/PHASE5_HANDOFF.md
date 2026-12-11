@@ -52,8 +52,8 @@ Các file APK bàn giao được đặt cục bộ trong thư mục `release/` (
 
 | Artifact | Dung lượng | SHA-256 | Kết quả xác minh |
 | --- | --- | --- | --- |
-| `release/workout-leveling-v1.0-debug.apk` | 4.1 MB (`4,262,446` bytes) | `84128d2da2db9ab36d4b11c370bed6d518845a9603dacf2d134aa7984043cf5f` | `apksigner verify` **PASS** (v1, v2) |
-| `release/workout-leveling-v1.0-release-signed.apk` | 3.2 MB (`3,325,281` bytes) | `3cc67145775b2cc9199564591f9272e4a5f3ee52658deac36a151e7ec0001d62` | `zipalign -c -p 4` **PASS**; `apksigner verify` **PASS** (v1, v2, v3, RSA 2048-bit, **không có cờ `DEBUGGABLE`**) |
+| `release/workout-leveling-v1.0-debug.apk` | 4.1 MB (`4,298,362` bytes) | `0a12168c82b0ba8d23d69feb868810042736f85e4fdc78c84ae4462a538dcafd` | `apksigner verify` **PASS** (v1, v2) |
+| `release/workout-leveling-v1.0-release-signed.apk` | 3.2 MB (`3,333,473` bytes) | `316389e713fac173b59e29adf9bb9580f49764ec6d16dd616b23bd02675fc87d` | `zipalign -c -p 4` **PASS**; `apksigner verify` **PASS** (v1, v2, v3, RSA 2048-bit, **không có cờ `DEBUGGABLE`**) |
 | `release/SHA256SUMS.txt` | 221 bytes | — | Chứa checksum SHA-256 của cả 2 file APK |
 
 > **Lưu ý về khóa ký phát hành:** Bản `release/workout-leveling-v1.0-release-signed.apk` trong thư mục cục bộ `release/` được ký bằng keystore kiểm thử nội bộ lưu ngoài kho Git (`~/.cache/android-qa/workout-leveling-release.keystore`). Khi phát hành chính thức lên Google Play hoặc tới người dùng cuối, cần ký lại từ `app-release-unsigned.apk` bằng **production release keystore riêng** theo đúng quy trình `zipalign` → `apksigner sign` → `apksigner verify` trong [README.md](../README.md).
@@ -106,7 +106,6 @@ Các file APK bàn giao được đặt cục bộ trong thư mục `release/` (
 - Đường tích hợp OpenAI-compatible HTTP (`POST /v1/chat/completions`, Bearer auth, lọc PII, chuẩn hóa JSON schema, xử lý lỗi 500/429/timeout/empty/malformed) đã được xác minh đầu-cuối qua `server/aiProxy.ts` + `server/qaStubServer.ts`.
 - Phiên nghiệm thu chưa chạy với API key trả phí thật; khi triển khai thực tế chỉ cần thiết lập `AI_API_KEY`, `AI_BASE_URL` và `AI_MODEL` phía server (xem mục 5 trong [README.md](../README.md)).
 
-### 5.3. Lưu ý nhỏ cho bản nâng cấp tương lai (Non-blocking)
-1. **Android 15 edge-to-edge:** Có thể tinh chỉnh thêm `safe-area-inset-top` cho thanh trạng thái phía trên header ở bản cập nhật sau.
-2. **Favicon Web:** Có thể bổ sung `<link rel="icon">` và `public/favicon.ico` để tránh 1 request mạng `404 /favicon.ico` trên trình duyệt.
-3. **Tinh chỉnh nhỏ UI Phase 4:** Đồng bộ mã badge `empty_response` và gắn thuộc tính `htmlFor` cho nhãn nhóm mục tiêu trong bộ lọc gợi ý.
+### 5.3. Cập nhật hoàn thiện UI/Motion/Background sau bàn giao & Lưu ý còn lại (Non-blocking)
+1. **Đã xử lý ở bản nâng cấp UI/UX & Motion:** Đã bổ sung `.safe-area-top` (`env(safe-area-inset-top)`) cho Android 15 edge-to-edge, inline SVG `<link rel="icon">` (0 lỗi `404 /favicon.ico`), sửa accessibility `aria-labelledby` cho nhóm mục tiêu trong bộ lọc gợi ý, thêm nền khí quyển đa lớp `AmbientBackground`, biểu đồ radar 4 trục `StatRadarChart`, `AnimatedNumber`, live % progress bar trên Quest, tinh giản câu chữ (0 jargon `Phase 1–4`), và đồng bộ lại cả 2 bản APK debug/release + GitHub Pages (44/44 test PASS, 0 console error ở 390px / 768px / 1280px và `prefers-reduced-motion`).
+2. **Lưu ý nhỏ còn lại (Non-blocking):** Đồng bộ mã badge `empty_response` phía client khi proxy trả HTTP `502` với `body.code === "empty_response"`.

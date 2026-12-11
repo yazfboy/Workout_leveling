@@ -4,6 +4,15 @@
   :root {
     --font-display: 'Barlow Condensed', system-ui, -apple-system, sans-serif;
     --font-body: 'Barlow', system-ui, -apple-system, sans-serif;
+
+    --surface-0: #050811;
+    --surface-1: #0b1120;
+    --surface-2: #10182b;
+    --border-subtle: rgba(148, 163, 184, 0.14);
+    --border-strong: rgba(148, 163, 184, 0.22);
+    --border-active: rgba(56, 189, 248, 0.38);
+
+    color-scheme: dark;
   }
 
   html,
@@ -11,8 +20,8 @@
     max-width: 100%;
     overflow-x: clip;
     font-family: var(--font-body);
-    background-color: #070b14;
-    color: #f8fafc;
+    background-color: var(--surface-0);
+    color: #f1f5f9;
   }
 
   h1,
@@ -21,33 +30,252 @@
   .font-display {
     font-family: var(--font-display);
   }
+
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+  }
 }
 
-.bg-system-grid {
-  background-color: #070b14;
+/* ── Matte Obsidian Scientific Surfaces ───────────────────────────────── */
+
+.surface-card {
+  background: rgba(11, 17, 32, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 16px 36px -22px rgba(2, 6, 23, 0.9);
+}
+
+.surface-card-interactive {
+  background: rgba(11, 17, 32, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 16px 36px -22px rgba(2, 6, 23, 0.9);
+  transition:
+    border-color 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 200ms ease;
+}
+
+.surface-card-interactive:hover {
+  border-color: rgba(56, 189, 248, 0.34);
+  background: rgba(14, 21, 39, 0.84);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 20px 42px -22px rgba(2, 6, 23, 0.95);
+  transform: translateY(-1px);
+}
+
+.surface-inset {
+  background: rgba(5, 8, 17, 0.56);
+  border: 1px solid rgba(148, 163, 184, 0.1);
+}
+
+/* ── Micro-effects: CTA Sheen & Progress Bar Shimmer ──────────────────── */
+
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.btn-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 80%
+  );
+  transform: translateX(-120%);
+  transition: transform 620ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-sheen:hover:not(:disabled)::after {
+  transform: translateX(120%);
+}
+
+.bar-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.bar-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: bar-shimmer-slide 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* ── Ambient Background Layers (GPU Transform & Opacity Only) ─────────── */
+
+.ambient-grid-layer {
   background-image:
-    radial-gradient(circle at 18% 12%, rgba(14, 165, 233, 0.14), transparent 42%),
-    radial-gradient(circle at 82% 8%, rgba(124, 58, 237, 0.14), transparent 38%),
-    linear-gradient(rgba(56, 189, 248, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+    linear-gradient(rgba(148, 163, 184, 0.048) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.048) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 80% 65% at 50% 20%, black 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 65% at 50% 20%, black 35%, transparent 100%);
 }
 
-.hud-panel {
-  background: linear-gradient(180deg, rgba(16, 25, 45, 0.94) 0%, rgba(11, 18, 34, 0.96) 100%);
-  border: 1px solid rgba(56, 189, 248, 0.24);
-  box-shadow:
-    0 0 0 1px rgba(14, 165, 233, 0.08) inset,
-    0 18px 40px -16px rgba(2, 6, 23, 0.85);
+.ambient-orb-a {
+  animation: aurora-drift-a 26s ease-in-out infinite alternate;
+  will-change: transform;
 }
 
-.hud-panel-glow {
-  box-shadow:
-    0 0 0 1px rgba(56, 189, 248, 0.18) inset,
-    0 0 28px -8px rgba(14, 165, 233, 0.28),
-    0 20px 44px -18px rgba(2, 6, 23, 0.9);
+.ambient-orb-b {
+  animation: aurora-drift-b 34s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.ambient-orb-c {
+  animation: aurora-drift-c 30s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.ambient-scan-line {
+  animation: scan-sweep 12s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ambient-mote {
+  animation: mote-float var(--mote-dur, 18s) linear var(--mote-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+/* ── Safe-area & Typography Helpers ───────────────────────────────────── */
+
+.safe-area-top {
+  padding-top: max(0.625rem, env(safe-area-inset-top));
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* ── Keyframes ────────────────────────────────────────────────────────── */
+
+@keyframes aurora-drift-a {
+  0% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(5%, 4%, 0) scale(1.06);
+  }
+  100% {
+    transform: translate3d(-4%, 6%, 0) scale(0.97);
+  }
+}
+
+@keyframes aurora-drift-b {
+  0% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-6%, -3%, 0) scale(1.05);
+  }
+  100% {
+    transform: translate3d(4%, -5%, 0) scale(0.98);
+  }
+}
+
+@keyframes aurora-drift-c {
+  0% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(-4%, 5%, 0) scale(1.08);
+  }
+}
+
+@keyframes scan-sweep {
+  0% {
+    transform: translate3d(0, -10vh, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.14;
+  }
+  50% {
+    opacity: 0.08;
+  }
+  88% {
+    opacity: 0.12;
+  }
+  100% {
+    transform: translate3d(0, 110vh, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes mote-float {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: var(--mote-opacity, 0.24);
+  }
+  80% {
+    opacity: var(--mote-opacity, 0.24);
+  }
+  100% {
+    transform: translate3d(var(--mote-drift, 14px), -28vh, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes bar-shimmer-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  45%,
+  100% {
+    transform: translateX(180%);
+  }
+}
+
+/* ── Reduced Motion Support ───────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-orb-a,
+  .ambient-orb-b,
+  .ambient-orb-c,
+  .ambient-scan-line,
+  .ambient-mote,
+  .bar-shimmer::after {
+    animation: none !important;
+  }
+
+  .ambient-scan-line,
+  .ambient-mote {
+    display: none !important;
+  }
+
+  .btn-sheen::after {
+    display: none !important;
+  }
+
+  .surface-card-interactive:hover {
+    transform: none !important;
+  }
 }

@@ -384,7 +384,7 @@ export function parseExternalSuggestionPayload(
   if (!validation.isValid) {
     return {
       ok: false,
-      reason: 'Dữ liệu buổi tập từ dịch vụ không vượt qua kiểm tra hợp lệ Phase 2.',
+      reason: 'Dữ liệu buổi tập từ dịch vụ không đạt kiểm tra định dạng hợp lệ.',
     };
   }
 
