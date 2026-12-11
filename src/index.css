@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Barlow Condensed', system-ui, -apple-system, sans-serif;
+    --font-body: 'Barlow', system-ui, -apple-system, sans-serif;
+  }
+
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+    font-family: var(--font-body);
+    background-color: #070b14;
+    color: #f8fafc;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.bg-system-grid {
+  background-color: #070b14;
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(14, 165, 233, 0.14), transparent 42%),
+    radial-gradient(circle at 82% 8%, rgba(124, 58, 237, 0.14), transparent 38%),
+    linear-gradient(rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
+.hud-panel {
+  background: linear-gradient(180deg, rgba(16, 25, 45, 0.94) 0%, rgba(11, 18, 34, 0.96) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  box-shadow:
+    0 0 0 1px rgba(14, 165, 233, 0.08) inset,
+    0 18px 40px -16px rgba(2, 6, 23, 0.85);
+}
+
+.hud-panel-glow {
+  box-shadow:
+    0 0 0 1px rgba(56, 189, 248, 0.18) inset,
+    0 0 28px -8px rgba(14, 165, 233, 0.28),
+    0 20px 44px -18px rgba(2, 6, 23, 0.9);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
