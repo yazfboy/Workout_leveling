@@ -28,9 +28,10 @@ android/captures/
 android/.idea/
 *.iml
 
-# Release APKs & Android signing artifacts (never commit binaries or keystores)
+# Android build & signing artifacts (only the root release APK is tracked; never commit debug builds or keystores)
 release/
 *.apk
+!/WorkoutLeveling-v1.0.apk
 *.aab
 *.idsig
 *.keystore

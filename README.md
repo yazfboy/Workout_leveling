@@ -4,13 +4,31 @@
 
 **Ứng dụng tập luyện thể chất và thăng cấp cá nhân theo phong cách hệ thống RPG**
 
-[![Live Web App](https://img.shields.io/badge/Web_App-Trải_nghiệm_ngay-0ea5e9?style=for-the-badge)](https://yazfboy.github.io/Workout_leveling/)
-[![Platform](https://img.shields.io/badge/Nền_tảng-Web_%26_Android_6.0%2B-1e293b?style=for-the-badge)](#hướng-dẫn-tải--cài-đặt)
-[![Offline First](https://img.shields.io/badge/Dữ_liệu-Lưu_cục_bộ_·_Không_cần_tài_khoản-10b981?style=for-the-badge)](#quyền-riêng-tư--phạm-vi)
+[![Tải APK Android](https://img.shields.io/badge/Tải_APK_Android-v1.0_(3.2_MB)-10b981?style=for-the-badge&logo=android&logoColor=white)](https://github.com/yazfboy/Workout_leveling/raw/main/WorkoutLeveling-v1.0.apk)
+[![Dùng ngay trên Web](https://img.shields.io/badge/Web_App-Mở_trực_tiếp-0ea5e9?style=for-the-badge&logo=googlechrome&logoColor=white)](https://yazfboy.github.io/Workout_leveling/)
 
-[Tổng quan](#tổng-quan-sản-phẩm) · [Tính năng chính](#tính-năng-chi-tiết) · [Hướng dẫn tải & cài đặt](#hướng-dẫn-tải--cài-đặt) · [Quyền riêng tư](#quyền-riêng-tư--phạm-vi)
+[Tải & Dùng ngay](#tải--dùng-ngay) · [Tổng quan](#tổng-quan-sản-phẩm) · [Tính năng chi tiết](#tính-năng-chi-tiết) · [Chạy cục bộ & Tự build](#chạy-cục-bộ--tự-đóng-gói) · [Quyền riêng tư](#quyền-riêng-tư--phạm-vi)
 
 </div>
+
+---
+
+## Tải & Dùng ngay
+
+| Nền tảng | Truy cập / Tải xuống | Yêu cầu |
+| --- | --- | --- |
+| **Android (APK)** | [**Tải trực tiếp `WorkoutLeveling-v1.0.apk`** (3.2 MB)](https://github.com/yazfboy/Workout_leveling/raw/main/WorkoutLeveling-v1.0.apk) · ([Xem file gốc](./WorkoutLeveling-v1.0.apk)) | Android **6.0 (API 23)** trở lên |
+| **Web (Mobile & Desktop)** | [**https://yazfboy.github.io/Workout_leveling/**](https://yazfboy.github.io/Workout_leveling/) | Mọi trình duyệt hiện đại (không cần cài đặt) |
+
+### Cài đặt nhanh trên điện thoại Android (3 bước)
+1. Bấm vào nút **Tải APK Android** ở trên (hoặc tải file [`WorkoutLeveling-v1.0.apk`](https://github.com/yazfboy/Workout_leveling/raw/main/WorkoutLeveling-v1.0.apk) nằm ngay tại thư mục gốc của kho này).
+2. Mở file `.apk` vừa tải trong trình quản lý tệp và chọn **Cài đặt** *(nếu hệ thống yêu cầu quyền cài ứng dụng từ nguồn không xác định, hãy cho phép rồi tiếp tục)*.
+3. Mở ứng dụng **Workout Leveling** và bắt đầu bài kiểm tra thể lực đầu vào.
+
+> **Cài qua máy tính (ADB):** `adb install -r WorkoutLeveling-v1.0.apk`  
+> **SHA-256:** `95a95fadc83cf69c04cd1c1598fc7fc431deca6626bfb4cf342360002bc3d9ef`
+
+- **Mẹo dùng bản Web như app trên iOS / Android:** Mở https://yazfboy.github.io/Workout_leveling/ bằng **Safari (iOS)** hoặc **Chrome (Android)** → chọn **Thêm vào màn hình chính (Add to Home Screen)**.
 
 ---
 
@@ -18,7 +36,7 @@
 
 **Workout Leveling** biến quá trình tập luyện thể lực hằng ngày thành một hành trình phát triển nhân vật trực quan và có tính định lượng cao. Thay vì chỉ ghi chép buổi tập rời rạc, mỗi bài kiểm tra sức mạnh, buổi tập hoàn thành và thử thách thể lực của bạn đều được quy đổi thành **chỉ số thực (`STR`, `VIT`, `END`, `AGI`)**, **Tổng lực chiến**, **Hạng Thợ Săn (`E` → `S`)**, **trang bị cộng hưởng** và **thứ hạng trên bảng xếp hạng**.
 
-Ứng dụng hoạt động đồng nhất trên **trình duyệt Web** và **Android**, không yêu cầu đăng nhập, không cần trả phí API và lưu toàn bộ dữ liệu trực tiếp trên thiết bị của bạn.
+Ứng dụng hoạt động đồng nhất trên **Android** và **Web**, không yêu cầu đăng nhập, không cần trả phí API và lưu toàn bộ dữ liệu trực tiếp trên thiết bị của bạn.
 
 ---
 
@@ -60,50 +78,11 @@
 
 ---
 
-## Hướng dẫn tải & Cài đặt
+## Chạy cục bộ & Tự đóng gói
 
-### Cách 1: Sử dụng trực tiếp trên Web (Khuyên dùng)
+Dành cho người dùng muốn tự chạy bản Web trên máy tính hoặc tự biên dịch APK từ mã nguồn.
 
-Không cần tải hay cài đặt — mở trực tiếp trên trình duyệt điện thoại hoặc máy tính:
-
-> **Link chính thức:** https://yazfboy.github.io/Workout_leveling/
-
-- **Mẹo dùng như app trên điện thoại:** Mở link trên bằng **Chrome (Android)** hoặc **Safari (iOS)** → chọn **Thêm vào màn hình chính (Add to Home Screen)**.
-
----
-
-### Cách 2: Tải & Cài đặt ứng dụng Android (APK)
-
-**Yêu cầu thiết bị:** Android **6.0 (API 23)** trở lên (tối ưu cho Android 10–15).
-
-#### Trường hợp A — Cài trực tiếp từ file `.apk`
-1. Tải file `workout-leveling-v1.0-release-signed.apk` về điện thoại Android.
-2. Mở file từ trình quản lý tệp và chọn **Cài đặt** *(nếu hệ thống hỏi quyền cài ứng dụng từ nguồn không xác định, hãy cho phép rồi tiếp tục)*.
-3. Hoặc cài đặt qua máy tính đã bật **USB Debugging**:
-   ```bash
-   adb install -r workout-leveling-v1.0-release-signed.apk
-   ```
-
-#### Trường hợp B — Tự đóng gói APK từ mã nguồn
-Yêu cầu máy tính đã cài **Node.js 20+** (hoặc **Bun**), **JDK 21** và **Android SDK (API 35)**:
-
-```bash
-git clone https://github.com/yazfboy/Workout_leveling.git
-cd Workout_leveling
-npm install
-npm run android:sync
-npm run android:build:debug
-```
-
-File APK sau khi đóng gói nằm tại:
-```text
-android/app/build/outputs/apk/debug/app-debug.apk
-```
-
----
-
-### Cách 3: Tải về chạy cục bộ trên máy tính (Web Local)
-
+### Chạy bản Web cục bộ
 Yêu cầu **Node.js 20+** (hoặc **Bun**):
 
 ```bash
@@ -114,7 +93,18 @@ npm run build
 npm run preview
 ```
 
-Sau khi chạy xong, mở trình duyệt tại địa chỉ: `http://127.0.0.1:4173`
+Mở trình duyệt tại: `http://127.0.0.1:4173`
+
+### Tự đóng gói Android APK từ mã nguồn
+Yêu cầu **Node.js 20+**, **JDK 21** và **Android SDK (API 35)**:
+
+```bash
+npm install
+npm run android:sync
+npm run android:build:debug
+```
+
+File APK đầu ra: `android/app/build/outputs/apk/debug/app-debug.apk`
 
 ---
 
