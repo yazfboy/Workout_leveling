@@ -15,13 +15,24 @@ import {
 } from './components/TodayQuestsView';
 import { EMPTY_PROFILE_DRAFT } from './domain/constants';
 import { formatLocalDateKey } from './domain/dateUtils';
-import { BENCHMARK_HUNTERS } from './domain/leaderboardConstants';
 import {
   buildSelfLeaderboardEntry,
   computeUpdatedPersonalBest,
+  getCycleBenchmarkHunters,
+  getLeaderboardCycleInfo,
+  getMonthlyPeriodInfo,
+  getWeeklyPeriodInfo,
   rankLeaderboardEntries,
+  shouldAutoRefreshSnapshot,
 } from './domain/leaderboardEngine';
-import type { LeaderboardMutationOutcome, LeaderboardState } from './domain/leaderboardTypes';
+import type {
+  ChestEligibilityStatus,
+  ChestPeriodKind,
+  ClaimLeaderboardChestResult,
+  LeaderboardMutationOutcome,
+  LeaderboardState,
+  SyncLeaderboardSnapshotResult,
+} from './domain/leaderboardTypes';
 import type {
   Phase2State,
   QuestInputDraft,
@@ -55,10 +66,12 @@ import type {
 import { validateProfileDraft } from './domain/validation';
 import { calculateLevelProgress, getTodayActiveQuests } from './domain/workoutEngine';
 import {
+  claimLeaderboardChestInStorage,
   importFriendCodeInStorage,
   LEADERBOARD_STORAGE_KEY,
   loadLeaderboardState,
   removeFriendInStorage,
+  syncLeaderboardSnapshotInStorage,
   syncPersonalBestInStorage,
 } from './storage/leaderboardStorage';
 import {
@@ -152,6 +165,7 @@ export function App() {
     loadLeaderboardState(),
   );
   const [todayKey, setTodayKey] = useState<string>(() => formatLocalDateKey());
+  const [clockMs, setClockMs] = useState<number>(() => Date.now());
   const [suggestionContext, setSuggestionContext] = useState<SuggestionRequestContext>(() =>
     buildSanitizedSuggestionContext(loadHunterRecord()?.profile ?? null, undefined, formatLocalDateKey()),
   );
@@ -177,8 +191,10 @@ export function App() {
   // Keep local date key fresh across midnight or tab focus, and sync cross-tab storage changes
   useEffect(() => {
     const syncClock = () => {
-      const nextToday = formatLocalDateKey();
+      const now = new Date();
+      const nextToday = formatLocalDateKey(now);
       setTodayKey((prev) => (prev === nextToday ? prev : nextToday));
+      setClockMs(now.getTime());
     };
 
     const handleStorage = (event: StorageEvent) => {
@@ -234,6 +250,31 @@ export function App() {
     };
   }, []);
 
+  // Tick live 1-second clock strictly while viewing Leaderboard for smooth 12h/weekly/monthly countdowns
+  useEffect(() => {
+    if (activeTab !== 'leaderboard') {
+      return;
+    }
+    setClockMs(Date.now());
+    const tickId = window.setInterval(() => {
+      setClockMs(Date.now());
+    }, 1_000);
+    return () => {
+      window.clearInterval(tickId);
+    };
+  }, [activeTab]);
+
+  const cycleInfo = useMemo(() => getLeaderboardCycleInfo(new Date(clockMs)), [clockMs]);
+  const weeklyInfo = useMemo(() => getWeeklyPeriodInfo(new Date(clockMs)), [clockMs]);
+  const monthlyInfo = useMemo(() => getMonthlyPeriodInfo(new Date(clockMs)), [clockMs]);
+  const currentCycleKey = cycleInfo.cycleKey;
+  const cycleBenchmarks = useMemo(
+    () => getCycleBenchmarkHunters(currentCycleKey),
+    [currentCycleKey],
+  );
+
+  const hasProfile = Boolean(savedRecord);
+
   const levelProgress = useMemo(
     () => calculateLevelProgress(phase2State.totalXp),
     [phase2State.totalXp],
@@ -267,16 +308,40 @@ export function App() {
 
   const globalSelfPositionAll = useMemo(() => {
     const rows = rankLeaderboardEntries(
-      [selfLeaderboardEntry, ...BENCHMARK_HUNTERS, ...leaderboardState.friends],
+      [selfLeaderboardEntry, ...cycleBenchmarks, ...leaderboardState.friends],
       'effective_power',
       { scope: 'all', rankFilter: 'all' },
     );
     return rows.find((row) => row.isSelf)?.position ?? null;
-  }, [selfLeaderboardEntry, leaderboardState.friends]);
+  }, [selfLeaderboardEntry, cycleBenchmarks, leaderboardState.friends]);
+
+  // Auto-capture 12h cycle snapshot on initial load, 12h cycle rollover, or first profile creation
+  useEffect(() => {
+    if (
+      !shouldAutoRefreshSnapshot(
+        leaderboardState.currentSnapshot,
+        currentCycleKey,
+        hasProfile,
+      )
+    ) {
+      return;
+    }
+    const freshCycleInfo = getLeaderboardCycleInfo();
+    const freshBenchmarks = getCycleBenchmarkHunters(freshCycleInfo.cycleKey);
+    const result = syncLeaderboardSnapshotInStorage(
+      selfLeaderboardEntry,
+      freshBenchmarks,
+      hasProfile,
+      freshCycleInfo,
+      false,
+    );
+    if (result.synced) {
+      setLeaderboardState(result.state);
+    }
+  }, [leaderboardState.currentSnapshot, currentCycleKey, hasProfile, selfLeaderboardEntry]);
 
   // Auto-sync personal best strictly when self stats or global rank improve
   useEffect(() => {
-    const hasProfile = Boolean(savedRecord);
     const nextPersonalBest = computeUpdatedPersonalBest(
       leaderboardState.personalBest,
       selfLeaderboardEntry,
@@ -294,7 +359,7 @@ export function App() {
     if (result.updated) {
       setLeaderboardState(result.state);
     }
-  }, [savedRecord, selfLeaderboardEntry, globalSelfPositionAll, leaderboardState.personalBest]);
+  }, [hasProfile, selfLeaderboardEntry, globalSelfPositionAll, leaderboardState.personalBest]);
 
   // Phase 1 handlers (unchanged storage key workout_leveling_phase1_v1)
   const handleClearFieldError = (field: ValidationFieldKey) => {
@@ -447,6 +512,34 @@ export function App() {
     return outcome;
   };
 
+  const handleSyncPowerNow = (): SyncLeaderboardSnapshotResult => {
+    const freshCycleInfo = getLeaderboardCycleInfo();
+    const freshBenchmarks = getCycleBenchmarkHunters(freshCycleInfo.cycleKey);
+    const result = syncLeaderboardSnapshotInStorage(
+      selfLeaderboardEntry,
+      freshBenchmarks,
+      hasProfile,
+      freshCycleInfo,
+      true,
+    );
+    setLeaderboardState(result.state);
+    return result;
+  };
+
+  const handleClaimChest = (
+    kind: ChestPeriodKind,
+    eligibility: ChestEligibilityStatus,
+  ): ClaimLeaderboardChestResult => {
+    const result = claimLeaderboardChestInStorage(
+      kind,
+      eligibility,
+      phase3State.activeRngSeed,
+    );
+    setLeaderboardState(result.leaderboardState);
+    setPhase3State(result.phase3State);
+    return result;
+  };
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative isolate flex min-h-screen flex-col text-slate-100">
@@ -535,11 +628,18 @@ export function App() {
             <LeaderboardView
               key="tab-leaderboard"
               selfEntry={selfLeaderboardEntry}
-              hasProfile={Boolean(savedRecord)}
+              hasProfile={hasProfile}
               leaderboardState={leaderboardState}
+              cycleInfo={cycleInfo}
+              weeklyInfo={weeklyInfo}
+              monthlyInfo={monthlyInfo}
+              activeRngSeed={phase3State.activeRngSeed}
+              onSyncPowerNow={handleSyncPowerNow}
+              onClaimChest={handleClaimChest}
               onImportFriendCode={handleImportFriendCode}
               onRemoveFriend={handleRemoveFriend}
               onOpenProfile={() => handleSelectTab('profile')}
+              onOpenInventory={() => handleSelectTab('inventory')}
             />
           )}
 

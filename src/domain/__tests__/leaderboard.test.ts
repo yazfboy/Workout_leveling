@@ -3,6 +3,8 @@ import {
   BENCHMARK_HUNTERS,
   LEADERBOARD_METRICS,
   MAX_LEADERBOARD_FRIENDS,
+  MONTHLY_CHEST_REWARD_POOL,
+  WEEKLY_CHEST_REWARD_POOL,
 } from '../leaderboardConstants';
 import {
   buildFriendEntryId,
@@ -11,23 +13,38 @@ import {
   computeUpdatedPersonalBest,
   decodeHunterCardCode,
   encodeHunterCardCode,
+  evaluateTop1ChestEligibility,
+  formatCountdown,
+  getCycleBenchmarkHunters,
+  getLeaderboardCycleInfo,
   getLeaderboardMetricValue,
+  getMonthlyPeriodInfo,
+  getPendingPowerUpdate,
+  getPreviousCycleKey,
+  getWeeklyPeriodInfo,
+  pickChestRewardItemIds,
   rankLeaderboardEntries,
+  shouldAutoRefreshSnapshot,
 } from '../leaderboardEngine';
 import type { LeaderboardEntry, LeaderboardMetricId } from '../leaderboardTypes';
+import { EQUIPMENT_CATALOG_MAP } from '../phase3Constants';
 import {
+  buildChestLootSourceKey,
   calculateEffectiveStats,
   createEmptyPhase3State,
   equipItemInState,
+  grantChestRewardsInState,
   recordBossAttemptInState,
 } from '../phase3Engine';
 import { resolveRankTier } from '../statsEngine';
 import { calculateLevelProgress, createEmptyPhase2State } from '../workoutEngine';
 import {
+  claimLeaderboardChestInStorage,
   importFriendCodeInStorage,
   LEADERBOARD_STORAGE_KEY,
   loadLeaderboardState,
   removeFriendInStorage,
+  syncLeaderboardSnapshotInStorage,
   syncPersonalBestInStorage,
 } from '../../storage/leaderboardStorage';
 import { loadPhase2State, PHASE2_STORAGE_KEY, savePhase2State } from '../../storage/phase2Storage';
@@ -977,5 +994,995 @@ describe('Combat Power Leaderboard Domain & Storage', () => {
       true,
     );
     expect(sameRef).toBe(improvedSync.state.personalBest);
+  });
+
+  // ── 12-Hour Power Cycle & Weekly/Monthly Top 1 Reward Chest Tests ─────────
+
+  it('13. getLeaderboardCycleInfo handles exact 00:00, 11:59:59, 12:00:00, 23:59:59 local slots, previous keys, and countdown formatting', () => {
+    const amStart = getLeaderboardCycleInfo(new Date(2026, 11, 11, 0, 0, 0, 0));
+    expect(amStart.cycleKey).toBe('2026-12-11-AM');
+    expect(amStart.slot).toBe('AM');
+    expect(amStart.slotLabel).toBe('00:00');
+    expect(amStart.dateLabel).toBe('11/12/2026');
+    expect(amStart.msUntilNextRefresh).toBe(12 * 3600 * 1000);
+    expect(formatCountdown(amStart.msUntilNextRefresh)).toBe('12:00:00');
+
+    const amEnd = getLeaderboardCycleInfo(new Date(2026, 11, 11, 11, 59, 59, 0));
+    expect(amEnd.cycleKey).toBe('2026-12-11-AM');
+    expect(amEnd.slotLabel).toBe('00:00');
+    expect(amEnd.msUntilNextRefresh).toBe(1000);
+    expect(formatCountdown(amEnd.msUntilNextRefresh)).toBe('00:00:01');
+
+    const pmStart = getLeaderboardCycleInfo(new Date(2026, 11, 11, 12, 0, 0, 0));
+    expect(pmStart.cycleKey).toBe('2026-12-11-PM');
+    expect(pmStart.slot).toBe('PM');
+    expect(pmStart.slotLabel).toBe('12:00');
+    expect(pmStart.msUntilNextRefresh).toBe(12 * 3600 * 1000);
+
+    const pmEnd = getLeaderboardCycleInfo(new Date(2026, 11, 11, 23, 59, 59, 0));
+    expect(pmEnd.cycleKey).toBe('2026-12-11-PM');
+    expect(pmEnd.slotLabel).toBe('12:00');
+    expect(pmEnd.msUntilNextRefresh).toBe(1000);
+
+    expect(getPreviousCycleKey('2026-12-11-PM')).toBe('2026-12-11-AM');
+    expect(getPreviousCycleKey('2026-12-11-AM')).toBe('2026-12-10-PM');
+    expect(getPreviousCycleKey('2026-01-01-AM')).toBe('2025-12-31-PM');
+    expect(getPreviousCycleKey('2024-03-01-AM')).toBe('2024-02-29-PM');
+
+    expect(formatCountdown(0)).toBe('00:00:00');
+    expect(formatCountdown(3 * 86_400_000 + 5 * 3_600_000 + 20 * 60_000)).toBe('3d 05:20');
+  });
+
+  it('14. getWeeklyPeriodInfo and getMonthlyPeriodInfo compute exact local ISO weeks, month lengths (28/29/30/31), and year rollovers', () => {
+    // Friday 2026-12-11 -> ISO Week 50 (Mon 07/12 – Sun 13/12)
+    const w50 = getWeeklyPeriodInfo(new Date(2026, 11, 11, 12, 0, 0, 0));
+    expect(w50.kind).toBe('weekly');
+    expect(w50.periodKey).toBe('2026-W50');
+    expect(w50.label).toBe('Tuần 50 (07/12 – 13/12)');
+    expect(w50.msRemaining).toBe((2 * 24 + 12) * 3600 * 1000);
+
+    // Sunday 2026-12-13 23:00:00 -> still Week 50, 1 hour remaining until Monday W51
+    const w50Sun = getWeeklyPeriodInfo(new Date(2026, 11, 13, 23, 0, 0, 0));
+    expect(w50Sun.periodKey).toBe('2026-W50');
+    expect(w50Sun.msRemaining).toBe(3600 * 1000);
+
+    // Year boundary: 2026-12-31 (Thu) & 2027-01-01 (Fri) belong to ISO 2026-W53
+    expect(getWeeklyPeriodInfo(new Date(2026, 11, 31, 10, 0, 0, 0)).periodKey).toBe('2026-W53');
+    expect(getWeeklyPeriodInfo(new Date(2027, 0, 1, 10, 0, 0, 0)).periodKey).toBe('2026-W53');
+    // Monday 2027-01-04 begins ISO 2027-W01
+    expect(getWeeklyPeriodInfo(new Date(2027, 0, 4, 0, 0, 0, 0)).periodKey).toBe('2027-W01');
+    // Monday 2025-12-29 belongs to ISO 2026-W01 (Thursday is 2026-01-01)
+    expect(getWeeklyPeriodInfo(new Date(2025, 11, 29, 8, 0, 0, 0)).periodKey).toBe('2026-W01');
+
+    // Monthly boundaries: 28-day Feb (2026), 29-day Leap Feb (2024), 30-day Apr, 31-day Dec
+    const febNonLeap = getMonthlyPeriodInfo(new Date(2026, 1, 28, 23, 0, 0, 0));
+    expect(febNonLeap.periodKey).toBe('2026-02');
+    expect(febNonLeap.label).toBe('Tháng 02/2026');
+    expect(febNonLeap.msRemaining).toBe(3600 * 1000);
+
+    const febLeap = getMonthlyPeriodInfo(new Date(2024, 1, 29, 23, 0, 0, 0));
+    expect(febLeap.periodKey).toBe('2024-02');
+    expect(febLeap.msRemaining).toBe(3600 * 1000);
+
+    const apr30 = getMonthlyPeriodInfo(new Date(2026, 3, 30, 23, 0, 0, 0));
+    expect(apr30.periodKey).toBe('2026-04');
+    expect(apr30.msRemaining).toBe(3600 * 1000);
+
+    const dec31 = getMonthlyPeriodInfo(new Date(2026, 11, 31, 23, 0, 0, 0));
+    expect(dec31.periodKey).toBe('2026-12');
+    expect(dec31.label).toBe('Tháng 12/2026');
+    expect(dec31.msRemaining).toBe(3600 * 1000);
+  });
+
+  it('15. getCycleBenchmarkHunters is 100% deterministic, preserves rank tiers & stat invariants, and computes exact AM->PM cyclePowerDelta', () => {
+    const amList1 = getCycleBenchmarkHunters('2026-12-11-AM');
+    const amList2 = getCycleBenchmarkHunters('2026-12-11-AM');
+    const pmList = getCycleBenchmarkHunters('2026-12-11-PM');
+
+    // Deterministic output for identical cycleKey
+    expect(amList1).toEqual(amList2);
+    expect(amList1).toHaveLength(BENCHMARK_HUNTERS.length);
+    expect(pmList).toHaveLength(BENCHMARK_HUNTERS.length);
+
+    let changedCountBetweenAmAndPm = 0;
+    for (let i = 0; i < BENCHMARK_HUNTERS.length; i += 1) {
+      const orig = BENCHMARK_HUNTERS[i];
+      const am = amList1[i];
+      const pm = pmList[i];
+
+      // Preserves identity & rank tier strictly
+      expect(am.id).toBe(orig.id);
+      expect(pm.id).toBe(orig.id);
+      expect(am.rank).toBe(orig.rank);
+      expect(pm.rank).toBe(orig.rank);
+
+      // Mathematical consistency & stat bounds for both cycles
+      for (const item of [am, pm]) {
+        const sumBase =
+          item.baseStats.str + item.baseStats.vit + item.baseStats.end + item.baseStats.agi;
+        const sumEff = item.stats.str + item.stats.vit + item.stats.end + item.stats.agi;
+        expect(item.basePower).toBe(sumBase);
+        expect(item.effectivePower).toBe(sumEff);
+        expect(resolveRankTier(item.effectivePower).rank).toBe(orig.rank);
+
+        for (const key of ['str', 'vit', 'end', 'agi'] as const) {
+          expect(Number.isInteger(item.baseStats[key])).toBe(true);
+          expect(item.baseStats[key]).toBeGreaterThanOrEqual(10);
+          expect(item.baseStats[key]).toBeLessThanOrEqual(100);
+          expect(item.stats[key]).toBeGreaterThanOrEqual(item.baseStats[key]);
+          expect(item.stats[key]).toBeLessThanOrEqual(160);
+        }
+      }
+
+      // PM cyclePowerDelta equals exactly PM effectivePower - AM effectivePower
+      expect(pm.cyclePowerDelta).toBe(pm.effectivePower - am.effectivePower);
+      if (pm.effectivePower !== am.effectivePower) {
+        changedCountBetweenAmAndPm += 1;
+      }
+    }
+
+    expect(changedCountBetweenAmAndPm).toBeGreaterThan(0);
+  });
+
+  it('16. 12-hour snapshot lifecycle: auto-captures on init & AM->PM rollover, holds pending update within same slot, and forceSync archives previousSnapshot', () => {
+    const storage = createMemoryStorage();
+    const amCycle = getLeaderboardCycleInfo(new Date(2026, 11, 11, 9, 0, 0, 0));
+    const pmCycle = getLeaderboardCycleInfo(new Date(2026, 11, 11, 15, 0, 0, 0));
+    const amBenchmarks = getCycleBenchmarkHunters(amCycle.cycleKey);
+    const pmBenchmarks = getCycleBenchmarkHunters(pmCycle.cycleKey);
+
+    const self182 = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Minh Khôi',
+      baseStats: { str: 44, vit: 38, end: 40, agi: 60 },
+      stats: { str: 44, vit: 38, end: 40, agi: 60 }, // 182
+      totalXp: 600,
+    });
+
+    // 1. Initial capture when currentSnapshot is null
+    expect(shouldAutoRefreshSnapshot(null, amCycle.cycleKey, true)).toBe(true);
+    const initSync = syncLeaderboardSnapshotInStorage(
+      self182,
+      amBenchmarks,
+      true,
+      amCycle,
+      false,
+      storage,
+      '2026-12-11T09:00:00.000Z',
+    );
+    expect(initSync.synced).toBe(true);
+    expect(initSync.saved).toBe(true);
+    expect(initSync.state.currentSnapshot?.cycleKey).toBe('2026-12-11-AM');
+    expect(initSync.state.currentSnapshot?.selfEntry.effectivePower).toBe(182);
+    expect(initSync.state.previousSnapshot).toBeNull();
+
+    // 2. Same AM slot: user equips gear (182 -> 225) -> auto-refresh does NOT overwrite; pending banner triggers!
+    const self225 = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Minh Khôi',
+      baseStats: { str: 44, vit: 38, end: 40, agi: 60 },
+      stats: { str: 59, vit: 56, end: 50, agi: 60 }, // 225
+      totalXp: 600,
+      equippedCount: 2,
+    });
+
+    expect(shouldAutoRefreshSnapshot(initSync.state.currentSnapshot, amCycle.cycleKey, true)).toBe(
+      false,
+    );
+    const skippedAuto = syncLeaderboardSnapshotInStorage(
+      self225,
+      amBenchmarks,
+      true,
+      amCycle,
+      false,
+      storage,
+      '2026-12-11T10:00:00.000Z',
+    );
+    expect(skippedAuto.synced).toBe(false);
+    expect(skippedAuto.state.currentSnapshot?.selfEntry.effectivePower).toBe(182);
+
+    const pending = getPendingPowerUpdate(
+      self225,
+      skippedAuto.state.currentSnapshot,
+      amCycle.cycleKey,
+    );
+    expect(pending.hasPendingPowerUpdate).toBe(true);
+    expect(pending.pendingPowerDelta).toBe(43);
+
+    // 3. Manual forceSync updates immediately and preserves previousSnapshot (182 -> 225)
+    const manualSync = syncLeaderboardSnapshotInStorage(
+      self225,
+      amBenchmarks,
+      true,
+      amCycle,
+      true,
+      storage,
+      '2026-12-11T10:05:00.000Z',
+    );
+    expect(manualSync.synced).toBe(true);
+    expect(manualSync.state.currentSnapshot?.selfEntry.effectivePower).toBe(225);
+    expect(manualSync.state.previousSnapshot?.selfEntry.effectivePower).toBe(182);
+    expect(
+      getPendingPowerUpdate(self225, manualSync.state.currentSnapshot, amCycle.cycleKey)
+        .hasPendingPowerUpdate,
+    ).toBe(false);
+
+    // 4. Rolling into next 12h cycle (AM -> PM) auto-refreshes & archives AM snapshot into previousSnapshot
+    expect(shouldAutoRefreshSnapshot(manualSync.state.currentSnapshot, pmCycle.cycleKey, true)).toBe(
+      true,
+    );
+    const pmAutoSync = syncLeaderboardSnapshotInStorage(
+      self225,
+      pmBenchmarks,
+      true,
+      pmCycle,
+      false,
+      storage,
+      '2026-12-11T15:00:00.000Z',
+    );
+    expect(pmAutoSync.synced).toBe(true);
+    expect(pmAutoSync.state.currentSnapshot?.cycleKey).toBe('2026-12-11-PM');
+    expect(pmAutoSync.state.previousSnapshot?.cycleKey).toBe('2026-12-11-AM');
+  });
+
+  it('17. Auto-refreshes snapshot on first profile creation and loads legacy v1 leaderboard storage with clean defaults', () => {
+    const storage = createMemoryStorage({
+      // Legacy Phase 5 payload before 12h cycle & chests existed
+      [LEADERBOARD_STORAGE_KEY]: JSON.stringify({
+        version: 1,
+        friends: [],
+        personalBest: {
+          highestEffectivePower: 182,
+          highestBasePower: 182,
+          bestPositionAll: 12,
+          updatedAt: '2026-12-10T08:00:00.000Z',
+        },
+      }),
+    });
+
+    const loaded = loadLeaderboardState(storage);
+    expect(loaded.personalBest?.highestEffectivePower).toBe(182);
+    expect(loaded.currentSnapshot).toBeNull();
+    expect(loaded.previousSnapshot).toBeNull();
+    expect(loaded.claimedChests).toEqual([]);
+
+    // Capture initial snapshot with no profile
+    const cycle = getLeaderboardCycleInfo(new Date(2026, 11, 11, 8, 0, 0, 0));
+    const benchmarks = getCycleBenchmarkHunters(cycle.cycleKey);
+    const noProfileSelf = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Bạn (Chưa tạo hồ sơ)',
+      baseStats: { str: 10, vit: 10, end: 10, agi: 10 },
+      stats: { str: 10, vit: 10, end: 10, agi: 10 },
+    });
+
+    const noProfileSync = syncLeaderboardSnapshotInStorage(
+      noProfileSelf,
+      benchmarks,
+      false,
+      cycle,
+      false,
+      storage,
+    );
+    expect(noProfileSync.synced).toBe(true);
+    expect(noProfileSync.state.currentSnapshot?.hasProfile).toBe(false);
+
+    // User creates their first profile inside the SAME cycle -> auto-refreshes immediately!
+    expect(shouldAutoRefreshSnapshot(noProfileSync.state.currentSnapshot, cycle.cycleKey, true)).toBe(
+      true,
+    );
+    const realSelf = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Minh Khôi',
+      baseStats: { str: 44, vit: 38, end: 40, agi: 60 },
+      stats: { str: 44, vit: 38, end: 40, agi: 60 },
+    });
+    const createdSync = syncLeaderboardSnapshotInStorage(
+      realSelf,
+      benchmarks,
+      true,
+      cycle,
+      false,
+      storage,
+    );
+    expect(createdSync.synced).toBe(true);
+    expect(createdSync.state.currentSnapshot?.selfEntry.displayName).toBe('Minh Khôi');
+    expect(createdSync.state.currentSnapshot?.selfEntry.effectivePower).toBe(182);
+  });
+
+  it('18. evaluateTop1ChestEligibility blocks users without profile and blocks solo #1/1 in Friends (anti-cheat)', () => {
+    const now = new Date(2026, 11, 11, 10, 0, 0, 0);
+    const cycle = getLeaderboardCycleInfo(now);
+    const weeklyInfo = getWeeklyPeriodInfo(now);
+    const monthlyInfo = getMonthlyPeriodInfo(now);
+    const benchmarks = getCycleBenchmarkHunters(cycle.cycleKey);
+
+    // Maxed-out stats but hasProfile === false -> NEVER eligible
+    const maxedNoProfile = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Bạn (Chưa tạo hồ sơ)',
+      baseStats: { str: 100, vit: 100, end: 100, agi: 100 },
+      stats: { str: 120, vit: 120, end: 120, agi: 120 }, // 480 > all benchmarks
+    });
+    const noProfileWeekly = evaluateTop1ChestEligibility({
+      kind: 'weekly',
+      periodInfo: weeklyInfo,
+      publishedSelf: maxedNoProfile,
+      cycleBenchmarks: benchmarks,
+      friends: [],
+      hasProfile: false,
+      claimedChests: [],
+    });
+    expect(noProfileWeekly.isEligible).toBe(false);
+    expect(noProfileWeekly.qualifiedReason).toBeNull();
+
+    // Real mid-tier profile with 0 friends (alone #1 / 1 in Friends) -> MUST NOT qualify!
+    const midSelf = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Minh Khôi',
+      baseStats: { str: 50, vit: 50, end: 50, agi: 50 },
+      stats: { str: 55, vit: 55, end: 55, agi: 55 }, // 220 (below #1 global)
+    });
+    const soloFriendsWeekly = evaluateTop1ChestEligibility({
+      kind: 'weekly',
+      periodInfo: weeklyInfo,
+      publishedSelf: midSelf,
+      cycleBenchmarks: benchmarks,
+      friends: [],
+      hasProfile: true,
+      claimedChests: [],
+    });
+    const soloFriendsMonthly = evaluateTop1ChestEligibility({
+      kind: 'monthly',
+      periodInfo: monthlyInfo,
+      publishedSelf: midSelf,
+      cycleBenchmarks: benchmarks,
+      friends: [],
+      hasProfile: true,
+      claimedChests: [],
+    });
+    expect(soloFriendsWeekly.isEligible).toBe(false);
+    expect(soloFriendsWeekly.qualifiedReason).toBeNull();
+    expect(soloFriendsWeekly.gapEffectivePower).toBeGreaterThan(0);
+    expect(soloFriendsWeekly.gapStr).toBeGreaterThan(0);
+    expect(soloFriendsMonthly.isEligible).toBe(false);
+  });
+
+  it('19. evaluateTop1ChestEligibility unlocks both Weekly and Monthly chests for Global #1 Effective Power or #1 STR', () => {
+    const now = new Date(2026, 11, 11, 10, 0, 0, 0);
+    const benchmarks = getCycleBenchmarkHunters(getLeaderboardCycleInfo(now).cycleKey);
+    const weeklyInfo = getWeeklyPeriodInfo(now);
+    const monthlyInfo = getMonthlyPeriodInfo(now);
+
+    // Case A: #1 Effective Power globally (450)
+    const topEffSelf = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Quán Quân Toàn Diện',
+      baseStats: { str: 95, vit: 95, end: 95, agi: 95 },
+      stats: { str: 115, vit: 115, end: 110, agi: 110 }, // 450
+    });
+    const effWeekly = evaluateTop1ChestEligibility({
+      kind: 'weekly',
+      periodInfo: weeklyInfo,
+      publishedSelf: topEffSelf,
+      cycleBenchmarks: benchmarks,
+      friends: [],
+      hasProfile: true,
+      claimedChests: [],
+    });
+    const effMonthly = evaluateTop1ChestEligibility({
+      kind: 'monthly',
+      periodInfo: monthlyInfo,
+      publishedSelf: topEffSelf,
+      cycleBenchmarks: benchmarks,
+      friends: [],
+      hasProfile: true,
+      claimedChests: [],
+    });
+    expect(effWeekly.isEligible).toBe(true);
+    expect(effWeekly.qualifiedReason).toBe('Top 1 Lực chiến (Toàn bảng)');
+    expect(effWeekly.gapEffectivePower).toBe(0);
+    expect(effMonthly.isEligible).toBe(true);
+    expect(effMonthly.qualifiedReason).toBe('Top 1 Lực chiến (Toàn bảng)');
+
+    // Case B: Not #1 Effective Power (240), but #1 STR globally (130)
+    const topStrSelf = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Thần Lực STR',
+      baseStats: { str: 100, vit: 35, end: 35, agi: 35 },
+      stats: { str: 130, vit: 40, end: 35, agi: 35 }, // eff 240, STR 130 > all benchmarks
+    });
+    const strWeekly = evaluateTop1ChestEligibility({
+      kind: 'weekly',
+      periodInfo: weeklyInfo,
+      publishedSelf: topStrSelf,
+      cycleBenchmarks: benchmarks,
+      friends: [],
+      hasProfile: true,
+      claimedChests: [],
+    });
+    expect(strWeekly.isEligible).toBe(true);
+    expect(strWeekly.qualifiedReason).toBe('Top 1 Sức mạnh STR (Toàn bảng)');
+    expect(strWeekly.gapStr).toBe(0);
+    expect(strWeekly.gapEffectivePower).toBeGreaterThan(0);
+  });
+
+  it('20. evaluateTop1ChestEligibility unlocks chests when #1 Effective Power or #1 STR in Friends with >= 2 players', () => {
+    const now = new Date(2026, 11, 11, 10, 0, 0, 0);
+    const benchmarks = getCycleBenchmarkHunters(getLeaderboardCycleInfo(now).cycleKey);
+    const weeklyInfo = getWeeklyPeriodInfo(now);
+
+    const selfMid = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Minh Khôi',
+      baseStats: { str: 55, vit: 45, end: 45, agi: 45 },
+      stats: { str: 65, vit: 45, end: 45, agi: 45 }, // eff 200, STR 65
+    });
+
+    const weakerFriend = makeCustomEntry({
+      id: 'friend_weak',
+      source: 'friend',
+      displayName: 'Hoàng Nam',
+      baseStats: { str: 40, vit: 40, end: 40, agi: 40 },
+      stats: { str: 40, vit: 40, end: 40, agi: 40 }, // eff 160
+    });
+
+    const friendTopEff = evaluateTop1ChestEligibility({
+      kind: 'weekly',
+      periodInfo: weeklyInfo,
+      publishedSelf: selfMid,
+      cycleBenchmarks: benchmarks,
+      friends: [weakerFriend],
+      hasProfile: true,
+      claimedChests: [],
+    });
+    expect(friendTopEff.isEligible).toBe(true);
+    expect(friendTopEff.qualifiedReason).toBe('Top 1 Lực chiến (Nhóm Bạn bè)');
+
+    // Friend has higher effective power (260), but self has higher STR (65 > 50) -> #1 STR in Friends!
+    const strongerVitFriend = makeCustomEntry({
+      id: 'friend_vit',
+      source: 'friend',
+      displayName: 'Quốc Trung',
+      baseStats: { str: 50, vit: 70, end: 70, agi: 70 },
+      stats: { str: 50, vit: 70, end: 70, agi: 70 }, // eff 260, STR 50
+    });
+    const friendTopStr = evaluateTop1ChestEligibility({
+      kind: 'weekly',
+      periodInfo: weeklyInfo,
+      publishedSelf: selfMid,
+      cycleBenchmarks: benchmarks,
+      friends: [strongerVitFriend],
+      hasProfile: true,
+      claimedChests: [],
+    });
+    expect(friendTopStr.isEligible).toBe(true);
+    expect(friendTopStr.qualifiedReason).toBe('Top 1 Sức mạnh STR (Nhóm Bạn bè)');
+  });
+
+  it('21. claimLeaderboardChestInStorage (Weekly) grants 1 Rare/Epic item into Phase 3 with chest ledger entry and persists across reload', () => {
+    const storage = createMemoryStorage();
+    const now = new Date(2026, 11, 11, 10, 0, 0, 0);
+    const benchmarks = getCycleBenchmarkHunters(getLeaderboardCycleInfo(now).cycleKey);
+    const weeklyInfo = getWeeklyPeriodInfo(now);
+
+    const topSelf = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Quán Quân Tuần',
+      baseStats: { str: 95, vit: 95, end: 95, agi: 95 },
+      stats: { str: 115, vit: 115, end: 110, agi: 110 },
+    });
+
+    const eligibility = evaluateTop1ChestEligibility({
+      kind: 'weekly',
+      periodInfo: weeklyInfo,
+      publishedSelf: topSelf,
+      cycleBenchmarks: benchmarks,
+      friends: [],
+      hasProfile: true,
+      claimedChests: [],
+    });
+    expect(eligibility.isEligible).toBe(true);
+
+    const claim = claimLeaderboardChestInStorage(
+      'weekly',
+      eligibility,
+      'QA_SEED_WEEKLY',
+      storage,
+      '2026-12-11T10:15:00.000Z',
+    );
+    expect(claim.status).toBe('claimed');
+    expect(claim.grantedItems).toHaveLength(1);
+    expect(WEEKLY_CHEST_REWARD_POOL).toContain(claim.grantedItems![0].itemId);
+
+    const grantedCatalog = EQUIPMENT_CATALOG_MAP[claim.grantedItems![0].itemId];
+    expect(['rare', 'epic']).toContain(grantedCatalog.rarity);
+    expect(claim.claimedRecord?.badgeTitle).toBe('Quán Quân Tuần 50');
+    expect(claim.claimedRecord?.chestKey).toBe('weekly:2026-W50');
+
+    // Verify persistence across fresh storage reload
+    const reloadedPhase3 = loadPhase3State(storage);
+    const reloadedLeaderboard = loadLeaderboardState(storage);
+
+    expect(reloadedPhase3.inventory).toHaveLength(1);
+    expect(reloadedPhase3.inventory[0].itemId).toBe(claim.grantedItems![0].itemId);
+    expect(reloadedPhase3.inventory[0].sourceKey).toBe(buildChestLootSourceKey('weekly:2026-W50'));
+
+    expect(reloadedPhase3.lootLedger).toHaveLength(1);
+    expect(reloadedPhase3.lootLedger[0].sourceKind).toBe('chest');
+    expect(reloadedPhase3.lootLedger[0].sourceKey).toBe('chest:weekly:2026-W50');
+    expect(reloadedPhase3.lootLedger[0].dropRate).toBe(1);
+    expect(reloadedPhase3.lootLedger[0].rollValue).toBe(0);
+    expect(reloadedPhase3.lootLedger[0].dropped).toBe(true);
+
+    expect(reloadedLeaderboard.claimedChests).toHaveLength(1);
+    expect(reloadedLeaderboard.claimedChests[0].chestKey).toBe('weekly:2026-W50');
+    expect(reloadedLeaderboard.claimedChests[0].grantedItemIds).toEqual([
+      claim.grantedItems![0].itemId,
+    ]);
+  });
+
+  it('22. claimLeaderboardChestInStorage (Monthly) grants 2 DISTINCT Epic items into Phase 3 and records Monthly champion badge', () => {
+    const storage = createMemoryStorage();
+    const now = new Date(2026, 11, 11, 10, 0, 0, 0);
+    const benchmarks = getCycleBenchmarkHunters(getLeaderboardCycleInfo(now).cycleKey);
+    const monthlyInfo = getMonthlyPeriodInfo(now);
+
+    const topSelf = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Đế Vương Tháng',
+      baseStats: { str: 96, vit: 95, end: 95, agi: 95 },
+      stats: { str: 120, vit: 115, end: 110, agi: 110 },
+    });
+
+    const eligibility = evaluateTop1ChestEligibility({
+      kind: 'monthly',
+      periodInfo: monthlyInfo,
+      publishedSelf: topSelf,
+      cycleBenchmarks: benchmarks,
+      friends: [],
+      hasProfile: true,
+      claimedChests: [],
+    });
+
+    const claim = claimLeaderboardChestInStorage(
+      'monthly',
+      eligibility,
+      'QA_SEED_MONTHLY',
+      storage,
+      '2026-12-11T10:20:00.000Z',
+    );
+    expect(claim.status).toBe('claimed');
+    expect(claim.grantedItems).toHaveLength(2);
+    expect(claim.claimedRecord?.badgeTitle).toBe('Đế Vương Tháng 12/2026');
+
+    const [firstItem, secondItem] = claim.grantedItems!;
+    expect(firstItem.itemId).not.toBe(secondItem.itemId);
+    expect(firstItem.instanceId).not.toBe(secondItem.instanceId);
+    expect(MONTHLY_CHEST_REWARD_POOL).toContain(firstItem.itemId);
+    expect(MONTHLY_CHEST_REWARD_POOL).toContain(secondItem.itemId);
+    expect(EQUIPMENT_CATALOG_MAP[firstItem.itemId].rarity).toBe('epic');
+    expect(EQUIPMENT_CATALOG_MAP[secondItem.itemId].rarity).toBe('epic');
+
+    // Deterministic reward selection across repeated invocations
+    expect(pickChestRewardItemIds('monthly', 'monthly:2026-12', 'QA_SEED_MONTHLY')).toEqual([
+      firstItem.itemId,
+      secondItem.itemId,
+    ]);
+
+    const reloadedPhase3 = loadPhase3State(storage);
+    expect(reloadedPhase3.inventory).toHaveLength(2);
+    expect(reloadedPhase3.lootLedger).toHaveLength(1);
+    expect(reloadedPhase3.lootLedger[0].sourceKind).toBe('chest');
+  });
+
+  it('23. Blocks duplicate chest claims across double-click / stale-tab replays without duplicating items', () => {
+    const storage = createMemoryStorage();
+    const now = new Date(2026, 11, 11, 10, 0, 0, 0);
+    const benchmarks = getCycleBenchmarkHunters(getLeaderboardCycleInfo(now).cycleKey);
+    const weeklyInfo = getWeeklyPeriodInfo(now);
+
+    const topSelf = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Minh Khôi',
+      baseStats: { str: 96, vit: 95, end: 95, agi: 95 },
+      stats: { str: 120, vit: 115, end: 110, agi: 110 },
+    });
+
+    const staleEligible = evaluateTop1ChestEligibility({
+      kind: 'weekly',
+      periodInfo: weeklyInfo,
+      publishedSelf: topSelf,
+      cycleBenchmarks: benchmarks,
+      friends: [],
+      hasProfile: true,
+      claimedChests: [],
+    });
+
+    const first = claimLeaderboardChestInStorage('weekly', staleEligible, 'SEED1', storage);
+    expect(first.status).toBe('claimed');
+    expect(loadPhase3State(storage).inventory).toHaveLength(1);
+
+    // Replay with the SAME staleEligible object (simulating double-click or stale tab)
+    const replay = claimLeaderboardChestInStorage('weekly', staleEligible, 'SEED1', storage);
+    expect(replay.status).toBe('already_claimed');
+    expect(loadPhase3State(storage).inventory).toHaveLength(1);
+    expect(loadLeaderboardState(storage).claimedChests).toHaveLength(1);
+
+    // Pure Phase 3 guard also rejects duplicate chest grants directly
+    const directRepeat = grantChestRewardsInState(
+      loadPhase3State(storage),
+      'weekly:2026-W50',
+      'Duplicate attempt',
+      ['item_iron_greatsword'],
+    );
+    expect(directRepeat.status).toBe('already_claimed');
+    expect(directRepeat.grantedItems).toHaveLength(0);
+    expect(directRepeat.state.inventory).toHaveLength(1);
+  });
+
+  it('24. QuotaExceededError during chest claim rolls back BOTH Phase 3 and Leaderboard cleanly (zero ghost items or claims)', () => {
+    const now = new Date(2026, 11, 11, 10, 0, 0, 0);
+    const benchmarks = getCycleBenchmarkHunters(getLeaderboardCycleInfo(now).cycleKey);
+    const monthlyInfo = getMonthlyPeriodInfo(now);
+
+    const topSelf = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Minh Khôi',
+      baseStats: { str: 96, vit: 95, end: 95, agi: 95 },
+      stats: { str: 120, vit: 115, end: 110, agi: 110 },
+    });
+
+    const eligibility = evaluateTop1ChestEligibility({
+      kind: 'monthly',
+      periodInfo: monthlyInfo,
+      publishedSelf: topSelf,
+      cycleBenchmarks: benchmarks,
+      friends: [],
+      hasProfile: true,
+      claimedChests: [],
+    });
+
+    // Case A: Total storage failure (all setItem throws QuotaExceededError)
+    const totalFailStorage = createFailingWriteStorage();
+    const totalFailRes = claimLeaderboardChestInStorage(
+      'monthly',
+      eligibility,
+      'SEED_ROLLBACK',
+      totalFailStorage,
+    );
+    expect(totalFailRes.status).toBe('rejected');
+    expect(loadPhase3State(totalFailStorage).inventory).toHaveLength(0);
+    expect(loadPhase3State(totalFailStorage).lootLedger).toHaveLength(0);
+    expect(loadLeaderboardState(totalFailStorage).claimedChests).toHaveLength(0);
+
+    // Case B: Selective failure — Phase 3 succeeds, then Leaderboard write throws QuotaExceededError!
+    // Must roll back Phase 3 cleanly so zero ghost equipment remains!
+    const backingStore = new Map<string, string>();
+    const selectiveFailStorage: StorageLike = {
+      getItem: (key) => backingStore.get(key) ?? null,
+      setItem: (key, value) => {
+        if (key === LEADERBOARD_STORAGE_KEY) {
+          throw new DOMException('QuotaExceededError', 'QuotaExceededError');
+        }
+        backingStore.set(key, value);
+      },
+      removeItem: (key) => {
+        backingStore.delete(key);
+      },
+    };
+
+    const selectiveFailRes = claimLeaderboardChestInStorage(
+      'monthly',
+      eligibility,
+      'SEED_ROLLBACK',
+      selectiveFailStorage,
+    );
+    expect(selectiveFailRes.status).toBe('rejected');
+    expect(loadPhase3State(selectiveFailStorage).inventory).toHaveLength(0);
+    expect(loadPhase3State(selectiveFailStorage).lootLedger).toHaveLength(0);
+    expect(loadLeaderboardState(selectiveFailStorage).claimedChests).toHaveLength(0);
+    expect(backingStore.has(PHASE3_STORAGE_KEY)).toBe(false);
+  });
+
+  it('25. Bidirectional snapshot lifecycle: Top 1 profile -> reset profile (hasProfile=false) -> Rank E profile clears previousSnapshot cleanly, revokes Top 1 eligibility, and preserves claimedChests', () => {
+    const storage = createMemoryStorage();
+    const now = new Date(2026, 11, 11, 10, 0, 0, 0);
+    const cycle = getLeaderboardCycleInfo(now);
+    const weeklyInfo = getWeeklyPeriodInfo(now);
+    const monthlyInfo = getMonthlyPeriodInfo(now);
+    const benchmarks = getCycleBenchmarkHunters(cycle.cycleKey);
+
+    // 1. Start with a Top 1 profile and claim Weekly chest
+    const top1Self = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Quán Quân Gốc',
+      baseStats: { str: 96, vit: 95, end: 95, agi: 95 },
+      stats: { str: 120, vit: 115, end: 110, agi: 110 }, // 455
+    });
+    const top1Sync = syncLeaderboardSnapshotInStorage(
+      top1Self,
+      benchmarks,
+      true,
+      cycle,
+      false,
+      storage,
+      '2026-12-11T10:00:00.000Z',
+    );
+    expect(top1Sync.synced).toBe(true);
+    expect(top1Sync.state.currentSnapshot?.selfEntry.effectivePower).toBe(455);
+
+    const top1WeeklyEl = evaluateTop1ChestEligibility({
+      kind: 'weekly',
+      periodInfo: weeklyInfo,
+      publishedSelf: top1Sync.state.currentSnapshot!.selfEntry,
+      cycleBenchmarks: benchmarks,
+      friends: [],
+      hasProfile: true,
+      claimedChests: top1Sync.state.claimedChests,
+    });
+    expect(top1WeeklyEl.isEligible).toBe(true);
+    const weeklyClaim = claimLeaderboardChestInStorage('weekly', top1WeeklyEl, 'SEED_BI', storage);
+    expect(weeklyClaim.status).toBe('claimed');
+    expect(loadLeaderboardState(storage).claimedChests).toHaveLength(1);
+
+    // 2. Reset profile (hasProfile=false) inside the SAME 12h cycle
+    const resetFallbackSelf = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Bạn (Chưa tạo hồ sơ)',
+      baseStats: { str: 10, vit: 10, end: 10, agi: 10 },
+      stats: { str: 10, vit: 10, end: 10, agi: 10 }, // 40
+      totalXp: 0,
+      bossVictories: 0,
+    });
+    expect(
+      shouldAutoRefreshSnapshot(
+        loadLeaderboardState(storage).currentSnapshot,
+        cycle.cycleKey,
+        false,
+      ),
+    ).toBe(true);
+
+    const resetSync = syncLeaderboardSnapshotInStorage(
+      resetFallbackSelf,
+      benchmarks,
+      false,
+      cycle,
+      false,
+      storage,
+      '2026-12-11T10:05:00.000Z',
+    );
+    expect(resetSync.synced).toBe(true);
+    expect(resetSync.state.currentSnapshot?.selfEntry.effectivePower).toBe(40);
+    expect(resetSync.state.currentSnapshot?.hasProfile).toBe(false);
+    expect(resetSync.state.previousSnapshot).toBeNull();
+    expect(resetSync.state.claimedChests).toHaveLength(1);
+
+    // Monthly chest is NOT eligible after reset
+    const resetMonthlyEl = evaluateTop1ChestEligibility({
+      kind: 'monthly',
+      periodInfo: monthlyInfo,
+      publishedSelf: resetSync.state.currentSnapshot!.selfEntry,
+      cycleBenchmarks: benchmarks,
+      friends: [],
+      hasProfile: false,
+      claimedChests: resetSync.state.claimedChests,
+    });
+    expect(resetMonthlyEl.isEligible).toBe(false);
+
+    // 3. Create new Rank E profile (hasProfile=true) inside the SAME 12h cycle
+    const rankESelf = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Tân Binh Mới',
+      baseStats: { str: 20, vit: 20, end: 20, agi: 20 },
+      stats: { str: 20, vit: 20, end: 20, agi: 20 }, // 80 (Rank E)
+      totalXp: 0,
+      bossVictories: 0,
+    });
+    expect(
+      shouldAutoRefreshSnapshot(resetSync.state.currentSnapshot, cycle.cycleKey, true),
+    ).toBe(true);
+
+    const recreateSync = syncLeaderboardSnapshotInStorage(
+      rankESelf,
+      benchmarks,
+      true,
+      cycle,
+      false,
+      storage,
+      '2026-12-11T10:10:00.000Z',
+    );
+    expect(recreateSync.synced).toBe(true);
+    expect(recreateSync.state.currentSnapshot?.selfEntry.effectivePower).toBe(80);
+    expect(recreateSync.state.currentSnapshot?.selfEntry.rank).toBe('E');
+    expect(recreateSync.state.currentSnapshot?.hasProfile).toBe(true);
+    // Must NOT keep fake 40-power placeholder as previousSnapshot baseline
+    expect(recreateSync.state.previousSnapshot).toBeNull();
+    expect(recreateSync.state.claimedChests).toHaveLength(1);
+
+    // Must NOT inherit Top 1 Monthly chest eligibility
+    const rankEMonthlyEl = evaluateTop1ChestEligibility({
+      kind: 'monthly',
+      periodInfo: monthlyInfo,
+      publishedSelf: recreateSync.state.currentSnapshot!.selfEntry,
+      cycleBenchmarks: benchmarks,
+      friends: [],
+      hasProfile: true,
+      claimedChests: recreateSync.state.claimedChests,
+    });
+    expect(rankEMonthlyEl.isEligible).toBe(false);
+    expect(rankEMonthlyEl.gapEffectivePower).toBeGreaterThan(0);
+  });
+
+  it('26. Selective QuotaExceededError rollback preserves pre-existing Phase 3 equipment (phase3RawBefore !== null) with zero ghost chest items', () => {
+    const backingStore = new Map<string, string>();
+    const selectiveStorage: StorageLike = {
+      getItem: (key) => backingStore.get(key) ?? null,
+      setItem: (key, value) => {
+        if (key === LEADERBOARD_STORAGE_KEY) {
+          throw new DOMException('QuotaExceededError', 'QuotaExceededError');
+        }
+        backingStore.set(key, value);
+      },
+      removeItem: (key) => {
+        backingStore.delete(key);
+      },
+    };
+
+    // Pre-seed Phase 3 with 1 existing item won from a Boss battle
+    let seededP3 = createEmptyPhase3State();
+    const bossWin = recordBossAttemptInState(
+      seededP3,
+      'boss_iron_warden',
+      'att_existing_1',
+      '50',
+      '2026-12-11T08:00:00.000Z',
+      () => ({ dropRoll: 0.05, itemRoll: 0.0, seedUsed: 'EXIST' }), // item_twin_blades
+    );
+    expect(bossWin.status).toBe('recorded');
+    if (bossWin.status === 'recorded') {
+      seededP3 = bossWin.state;
+    }
+    const existingItemInstanceId = seededP3.inventory[0].instanceId;
+    savePhase3State(seededP3, selectiveStorage);
+    const rawPhase3Before = backingStore.get(PHASE3_STORAGE_KEY)!;
+    expect(rawPhase3Before).toBeTruthy();
+
+    const now = new Date(2026, 11, 11, 10, 0, 0, 0);
+    const benchmarks = getCycleBenchmarkHunters(getLeaderboardCycleInfo(now).cycleKey);
+    const monthlyInfo = getMonthlyPeriodInfo(now);
+
+    const topSelf = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Minh Khôi',
+      baseStats: { str: 96, vit: 95, end: 95, agi: 95 },
+      stats: { str: 120, vit: 115, end: 110, agi: 110 },
+    });
+    const eligibility = evaluateTop1ChestEligibility({
+      kind: 'monthly',
+      periodInfo: monthlyInfo,
+      publishedSelf: topSelf,
+      cycleBenchmarks: benchmarks,
+      friends: [],
+      hasProfile: true,
+      claimedChests: [],
+    });
+
+    const res = claimLeaderboardChestInStorage('monthly', eligibility, 'SEED_PRE', selectiveStorage);
+    expect(res.status).toBe('rejected');
+
+    // Existing Phase 3 equipment & raw JSON are 100% intact; zero ghost chest items or ledger records
+    const afterP3 = loadPhase3State(selectiveStorage);
+    expect(afterP3.inventory).toHaveLength(1);
+    expect(afterP3.inventory[0].instanceId).toBe(existingItemInstanceId);
+    expect(afterP3.inventory[0].itemId).toBe('item_twin_blades');
+    expect(afterP3.lootLedger).toHaveLength(1);
+    expect(afterP3.lootLedger[0].sourceKind).toBe('boss');
+    expect(backingStore.get(PHASE3_STORAGE_KEY)).toBe(rawPhase3Before);
+    expect(loadLeaderboardState(selectiveStorage).claimedChests).toHaveLength(0);
+  });
+
+  it('27. Rejects stale-tab Friends chest claim after another tab removed all friends and handles throwing storage.getItem safely', () => {
+    const storage = createMemoryStorage();
+    const now = new Date(2026, 11, 11, 10, 0, 0, 0);
+    const benchmarks = getCycleBenchmarkHunters(getLeaderboardCycleInfo(now).cycleKey);
+    const weeklyInfo = getWeeklyPeriodInfo(now);
+
+    // Import 1 weaker friend so self qualifies for Friends Top 1
+    const weakerFriend = makeCustomEntry({
+      displayName: 'Hoàng Nam',
+      baseStats: { str: 30, vit: 30, end: 30, agi: 30 },
+      stats: { str: 30, vit: 30, end: 30, agi: 30 },
+    });
+    const imported = importFriendCodeInStorage(encodeHunterCardCode(weakerFriend), storage);
+    expect(imported.status).toBe('ok');
+    const friendId = imported.entry!.id;
+
+    // Tab B computes eligibility while friend still exists
+    const selfMid = makeCustomEntry({
+      id: 'self',
+      source: 'self',
+      displayName: 'Minh Khôi',
+      baseStats: { str: 50, vit: 50, end: 50, agi: 50 },
+      stats: { str: 55, vit: 50, end: 50, agi: 50 },
+    });
+    const staleFriendsEligibility = evaluateTop1ChestEligibility({
+      kind: 'weekly',
+      periodInfo: weeklyInfo,
+      publishedSelf: selfMid,
+      cycleBenchmarks: benchmarks,
+      friends: loadLeaderboardState(storage).friends,
+      hasProfile: true,
+      claimedChests: [],
+    });
+    expect(staleFriendsEligibility.isEligible).toBe(true);
+    expect(staleFriendsEligibility.qualifiedReason).toBe('Top 1 Lực chiến (Nhóm Bạn bè)');
+
+    // Tab A removes the friend before Tab B clicks Claim
+    const removed = removeFriendInStorage(friendId, storage);
+    expect(removed.status).toBe('ok');
+    expect(loadLeaderboardState(storage).friends).toHaveLength(0);
+
+    // Tab B attempts to claim with stale Friends eligibility -> MUST BE REJECTED!
+    const staleClaim = claimLeaderboardChestInStorage(
+      'weekly',
+      staleFriendsEligibility,
+      'SEED_STALE',
+      storage,
+    );
+    expect(staleClaim.status).toBe('rejected');
+    expect(loadPhase3State(storage).inventory).toHaveLength(0);
+    expect(loadLeaderboardState(storage).claimedChests).toHaveLength(0);
+
+    // Throwing storage.getItem(PHASE3_STORAGE_KEY) is caught cleanly without unhandled exception
+    const throwingGetStorage: StorageLike = {
+      getItem: (key) => {
+        if (key === PHASE3_STORAGE_KEY) {
+          throw new DOMException('SecurityError', 'SecurityError');
+        }
+        return storage.getItem(key);
+      },
+      setItem: (key, value) => storage.setItem(key, value),
+      removeItem: (key) => storage.removeItem(key),
+    };
+    const topGlobalEl = evaluateTop1ChestEligibility({
+      kind: 'weekly',
+      periodInfo: weeklyInfo,
+      publishedSelf: makeCustomEntry({
+        id: 'self',
+        source: 'self',
+        displayName: 'Quán Quân',
+        baseStats: { str: 96, vit: 95, end: 95, agi: 95 },
+        stats: { str: 120, vit: 115, end: 110, agi: 110 },
+      }),
+      cycleBenchmarks: benchmarks,
+      friends: [],
+      hasProfile: true,
+      claimedChests: [],
+    });
+    const getErrorRes = claimLeaderboardChestInStorage(
+      'weekly',
+      topGlobalEl,
+      'SEED_SEC',
+      throwingGetStorage,
+    );
+    expect(getErrorRes.status).toBe('rejected');
   });
 });

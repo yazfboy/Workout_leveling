@@ -671,8 +671,10 @@ export function BossArenaView({
                 <div className="min-w-0">
                   <p className="font-semibold text-slate-100">{entry.sourceLabel}</p>
                   <p className="font-mono text-[11px] text-slate-400 tabular-nums">
-                    {entry.sourceKey} · Roll {(entry.rollValue * 100).toFixed(2)}% /{' '}
-                    {(entry.dropRate * 100).toFixed(0)}%
+                    {entry.sourceKey} ·{' '}
+                    {entry.sourceKind === 'chest'
+                      ? 'Thưởng đảm bảo 100%'
+                      : `Roll ${(entry.rollValue * 100).toFixed(2)}% / ${(entry.dropRate * 100).toFixed(0)}%`}
                     {entry.seedUsed ? ` · Seed: ${entry.seedUsed}` : ''}
                   </p>
                 </div>

@@ -1,3 +1,4 @@
+import type { InventoryItemInstance, Phase3State } from './phase3Types';
 import type { HunterRank } from './types';
 
 export type LeaderboardMetricId =
@@ -45,6 +46,7 @@ export interface LeaderboardEntry {
   baseStats: LeaderboardStatBlock;
   specialty?: string;
   importedAt?: string;
+  cyclePowerDelta?: number;
 }
 
 export interface RankedLeaderboardRow {
@@ -71,10 +73,88 @@ export interface PersonalBestRecord {
   updatedAt: string;
 }
 
+export type CycleHalfSlot = 'AM' | 'PM';
+
+export interface CyclePeriodInfo {
+  cycleKey: string;
+  slot: CycleHalfSlot;
+  slotLabel: string;
+  dateLabel: string;
+  cycleStartMs: number;
+  nextRefreshMs: number;
+  msUntilNextRefresh: number;
+}
+
+export interface LeaderboardCycleSnapshot {
+  cycleKey: string;
+  capturedAt: string;
+  selfEntry: LeaderboardEntry;
+  rankEffectiveAll: number;
+  rankStrAll: number;
+  hasProfile?: boolean;
+}
+
+export type ChestPeriodKind = 'weekly' | 'monthly';
+
+export interface SeasonalPeriodInfo {
+  kind: ChestPeriodKind;
+  periodKey: string;
+  label: string;
+  msRemaining: number;
+}
+
+export interface ClaimedChestRecord {
+  chestKey: string;
+  kind: ChestPeriodKind;
+  periodKey: string;
+  periodLabel: string;
+  claimedAt: string;
+  qualifiedReason: string;
+  grantedItemIds: string[];
+  grantedItemNames: string[];
+  badgeTitle: string;
+}
+
+export interface ChestEligibilityStatus {
+  kind: ChestPeriodKind;
+  chestKey: string;
+  periodInfo: SeasonalPeriodInfo;
+  claimedRecord: ClaimedChestRecord | null;
+  isEligible: boolean;
+  qualifiedReason: string | null;
+  gapEffectivePower: number;
+  gapStr: number;
+  rewardSummary: string;
+}
+
+export interface PendingPowerUpdateInfo {
+  hasPendingPowerUpdate: boolean;
+  pendingPowerDelta: number;
+}
+
 export interface LeaderboardState {
   version: 1;
   friends: LeaderboardEntry[];
   personalBest: PersonalBestRecord | null;
+  currentSnapshot: LeaderboardCycleSnapshot | null;
+  previousSnapshot: LeaderboardCycleSnapshot | null;
+  claimedChests: ClaimedChestRecord[];
+}
+
+export interface SyncLeaderboardSnapshotResult {
+  state: LeaderboardState;
+  synced: boolean;
+  saved: boolean;
+  message?: string;
+}
+
+export interface ClaimLeaderboardChestResult {
+  status: 'claimed' | 'already_claimed' | 'rejected';
+  leaderboardState: LeaderboardState;
+  phase3State: Phase3State;
+  claimedRecord?: ClaimedChestRecord;
+  grantedItems?: InventoryItemInstance[];
+  message: string;
 }
 
 export interface LeaderboardMutationOutcome {

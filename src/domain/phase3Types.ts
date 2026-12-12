@@ -96,7 +96,7 @@ export interface BossAttemptRecord {
   dropRate?: number;
 }
 
-export type LootSourceKind = 'quest' | 'boss';
+export type LootSourceKind = 'quest' | 'boss' | 'chest';
 
 export interface LootLedgerEntry {
   sourceKey: string;
@@ -191,6 +191,28 @@ export type QuestLootOutcome =
   | {
       status: 'rejected';
       state: Phase3State;
+      message: string;
+    };
+
+export type ChestRewardOutcome =
+  | {
+      status: 'granted';
+      state: Phase3State;
+      lootEntry: LootLedgerEntry;
+      grantedItems: InventoryItemInstance[];
+      message: string;
+    }
+  | {
+      status: 'already_claimed';
+      state: Phase3State;
+      lootEntry: LootLedgerEntry;
+      grantedItems: InventoryItemInstance[];
+      message: string;
+    }
+  | {
+      status: 'rejected';
+      state: Phase3State;
+      grantedItems: InventoryItemInstance[];
       message: string;
     };
 

@@ -8,6 +8,7 @@ import type {
   ActivePassiveStatus,
   BossAttemptOutcome,
   BossAttemptRecord,
+  ChestRewardOutcome,
   EffectiveStatsBreakdown,
   EquipmentMutationOutcome,
   EquipmentSlotId,
@@ -151,6 +152,10 @@ export function buildQuestLootSourceKey(sessionId: string): string {
 
 export function buildBossLootSourceKey(attemptId: string): string {
   return `boss:${attemptId}`;
+}
+
+export function buildChestLootSourceKey(chestKey: string): string {
+  return `chest:${chestKey}`;
 }
 
 /**
@@ -461,6 +466,96 @@ export function evaluateQuestLootInState(
     state: nextState,
     lootEntry,
     ...(droppedItem ? { droppedItem } : {}),
+  };
+}
+
+export function grantChestRewardsInState(
+  state: Phase3State,
+  chestKey: string,
+  chestLabel: string,
+  itemIds: string[],
+  grantedAt: string = new Date().toISOString(),
+): ChestRewardOutcome {
+  const trimmedChestKey = chestKey.trim();
+  if (!trimmedChestKey) {
+    return {
+      status: 'rejected',
+      state,
+      grantedItems: [],
+      message: 'Thiếu mã rương thưởng hợp lệ.',
+    };
+  }
+
+  const trimmedLabel = chestLabel.trim() || 'Rương thưởng Xếp hạng';
+  const sourceKey = buildChestLootSourceKey(trimmedChestKey);
+  const existingEntry = state.lootLedger.find((e) => e.sourceKey === sourceKey);
+  if (existingEntry) {
+    return {
+      status: 'already_claimed',
+      state,
+      lootEntry: existingEntry,
+      grantedItems: [],
+      message: 'Rương thưởng kỳ này đã được mở trước đó — không cấp trùng trang bị.',
+    };
+  }
+
+  const validItemIds = itemIds.filter((id) => typeof id === 'string' && isKnownCatalogItemId(id));
+  if (validItemIds.length === 0) {
+    return {
+      status: 'rejected',
+      state,
+      grantedItems: [],
+      message: 'Không có trang bị hợp lệ để trao từ rương thưởng.',
+    };
+  }
+
+  const existingInstanceIds = new Set(state.inventory.map((inst) => inst.instanceId));
+  const grantedItems: InventoryItemInstance[] = [];
+
+  for (const itemId of validItemIds) {
+    let instanceId = generateEntityId('item');
+    while (existingInstanceIds.has(instanceId)) {
+      instanceId = generateEntityId('item');
+    }
+    existingInstanceIds.add(instanceId);
+
+    grantedItems.push({
+      instanceId,
+      itemId,
+      acquiredAt: grantedAt,
+      sourceKey,
+      sourceLabel: trimmedLabel,
+    });
+  }
+
+  const grantedNames = grantedItems.map((inst) => EQUIPMENT_CATALOG_MAP[inst.itemId].name);
+  const trimmedSeed = state.activeRngSeed.trim();
+  const lootEntry: LootLedgerEntry = {
+    sourceKey,
+    sourceKind: 'chest',
+    sourceLabel: trimmedLabel,
+    evaluatedAt: grantedAt,
+    dropRate: 1,
+    rollValue: 0,
+    dropped: true,
+    seedUsed: trimmedSeed.length > 0 ? trimmedSeed : null,
+    itemInstanceId: grantedItems[0].instanceId,
+    itemId: grantedItems[0].itemId,
+    itemName: grantedNames.join(' + '),
+  };
+
+  const nextState = reconcilePhase3State({
+    ...state,
+    inventory: [...grantedItems, ...state.inventory],
+    lootLedger: [lootEntry, ...state.lootLedger],
+  });
+
+  return {
+    status: 'granted',
+    state: nextState,
+    lootEntry,
+    grantedItems,
+    message: `Đã trao ${grantedNames.join(' và ')} từ ${trimmedLabel}.`,
   };
 }
 

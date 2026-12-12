@@ -4,6 +4,7 @@ import {
   defaultLootRollProvider,
   equipItemInState,
   evaluateQuestLootInState,
+  grantChestRewardsInState,
   isKnownBossId,
   isKnownCatalogItemId,
   reconcilePhase3State,
@@ -14,6 +15,7 @@ import type { CompleteQuestOutcome, Phase2State, QuestInputDraft } from '../doma
 import type {
   BossAttemptOutcome,
   BossAttemptRecord,
+  ChestRewardOutcome,
   EquipmentMutationOutcome,
   EquipmentSlotId,
   EquippedSlots,
@@ -36,7 +38,7 @@ import type { StorageLike } from './profileStorage';
 export const PHASE3_STORAGE_KEY = 'workout_leveling_phase3_v1';
 
 const STORAGE_WRITE_ERROR_MESSAGE =
-  'Không thể lưu dữ liệu Phase 3 vào bộ nhớ trình duyệt (bộ nhớ đầy hoặc bị chặn). Không có vật phẩm hay kết quả nào được ghi nhận.';
+  'Không thể lưu dữ liệu trang bị và đấu Boss vào bộ nhớ trình duyệt (bộ nhớ đầy hoặc bị chặn). Không có vật phẩm hay kết quả nào được ghi nhận.';
 
 function getDefaultStorage(): StorageLike | null {
   if (typeof window === 'undefined' || !window.localStorage) {
@@ -138,7 +140,7 @@ function sanitizeLootLedger(raw: unknown): LootLedgerEntry[] {
     if (
       typeof c.sourceKey === 'string' &&
       c.sourceKey.trim().length > 0 &&
-      (c.sourceKind === 'quest' || c.sourceKind === 'boss') &&
+      (c.sourceKind === 'quest' || c.sourceKind === 'boss' || c.sourceKind === 'chest') &&
       typeof c.sourceLabel === 'string' &&
       typeof c.evaluatedAt === 'string' &&
       typeof c.dropRate === 'number' &&
@@ -283,6 +285,28 @@ export function evaluateQuestLootInStorage(
       return {
         status: 'rejected',
         state: latest,
+        message: STORAGE_WRITE_ERROR_MESSAGE,
+      };
+    }
+  }
+  return outcome;
+}
+
+export function grantChestRewardsInStorage(
+  chestKey: string,
+  chestLabel: string,
+  itemIds: string[],
+  storage: StorageLike | null = getDefaultStorage(),
+  grantedAt: string = new Date().toISOString(),
+): ChestRewardOutcome {
+  const latest = loadPhase3State(storage);
+  const outcome = grantChestRewardsInState(latest, chestKey, chestLabel, itemIds, grantedAt);
+  if (outcome.status === 'granted') {
+    if (!savePhase3State(outcome.state, storage)) {
+      return {
+        status: 'rejected',
+        state: latest,
+        grantedItems: [],
         message: STORAGE_WRITE_ERROR_MESSAGE,
       };
     }

@@ -1,4 +1,5 @@
 import type {
+  ChestPeriodKind,
   LeaderboardEntry,
   LeaderboardMetricId,
   LeaderboardMetricSpec,
@@ -9,7 +10,28 @@ import { calculateLevelProgress } from './workoutEngine';
 
 export const MAX_LEADERBOARD_FRIENDS = 30;
 
+export const MAX_CLAIMED_CHESTS = 100;
+
 export const HUNTER_CARD_CODE_PREFIX = 'WL1-';
+
+export const WEEKLY_CHEST_REWARD_POOL: readonly string[] = [
+  'item_twin_blades',
+  'item_pulse_ring',
+  'item_iron_greatsword',
+  'item_titan_plate',
+  'item_gale_amulet',
+];
+
+export const MONTHLY_CHEST_REWARD_POOL: readonly string[] = [
+  'item_iron_greatsword',
+  'item_titan_plate',
+  'item_gale_amulet',
+];
+
+export const CHEST_REWARD_SUMMARY: Record<ChestPeriodKind, string> = {
+  weekly: '1 trang bị Hiếm / Sử thi đảm bảo',
+  monthly: '2 trang bị Sử thi đảm bảo',
+};
 
 export const LEADERBOARD_METRICS: LeaderboardMetricSpec[] = [
   {

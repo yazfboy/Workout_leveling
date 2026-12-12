@@ -153,3 +153,141 @@ export function ItemArtworkSvg({
       );
   }
 }
+
+export function RewardChestSvg({
+  kind,
+  isUnlocked = false,
+  className = 'h-12 w-12',
+}: {
+  kind: 'weekly' | 'monthly';
+  isUnlocked?: boolean;
+  className?: string;
+}) {
+  if (kind === 'weekly') {
+    return (
+      <svg viewBox="0 0 64 64" className={className} fill="none" aria-hidden="true">
+        {/* Outer geometric frame */}
+        <rect
+          x="4"
+          y="4"
+          width="56"
+          height="56"
+          rx="14"
+          className={
+            isUnlocked
+              ? 'fill-amber-500/16 stroke-amber-400/75'
+              : 'fill-amber-500/10 stroke-amber-400/40'
+          }
+          strokeWidth="1.6"
+        />
+        {/* Unlock aura rays */}
+        {isUnlocked && (
+          <path
+            d="M32 9V14M20 12L23 16M44 12L41 16"
+            className="stroke-sky-300"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        )}
+        {/* Lid */}
+        <path
+          d="M15 26L20 18H44L49 26V31H15V26Z"
+          className="fill-slate-900/95 stroke-amber-300"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        {/* Chest body */}
+        <path
+          d="M16 31H48V46C48 48.2 46.2 50 44 50H20C17.8 50 16 48.2 16 46V31Z"
+          className="fill-slate-950/95 stroke-amber-400/90"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        {/* Vertical reinforcement straps */}
+        <path
+          d="M23 18V50M41 18V50"
+          className="stroke-amber-400/45"
+          strokeWidth="1.6"
+        />
+        {/* Arcane sky-blue clasp diamond */}
+        <polygon
+          points="32,25 38,31.5 32,38 26,31.5"
+          className={
+            isUnlocked
+              ? 'fill-sky-400/35 stroke-sky-300'
+              : 'fill-slate-900 stroke-sky-400/80'
+          }
+          strokeWidth="1.8"
+        />
+        <circle
+          cx="32"
+          cy="31.5"
+          r="2.4"
+          className={isUnlocked ? 'fill-sky-200' : 'fill-amber-300'}
+        />
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 64 64" className={className} fill="none" aria-hidden="true">
+      {/* Outer epic geometric frame */}
+      <rect
+        x="4"
+        y="4"
+        width="56"
+        height="56"
+        rx="14"
+        className={
+          isUnlocked
+            ? 'fill-violet-500/20 stroke-violet-400/85'
+            : 'fill-violet-500/12 stroke-violet-400/45'
+        }
+        strokeWidth="1.6"
+      />
+      {/* Crown energy rays when unlocked */}
+      {isUnlocked && (
+        <path
+          d="M32 8V13M19 11L22.5 15M45 11L41.5 15"
+          className="stroke-amber-300"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      )}
+      {/* Crowned beveled lid */}
+      <path
+        d="M13 26L18 17L26 19L32 14L38 19L46 17L51 26V31H13V26Z"
+        className="fill-slate-900/95 stroke-amber-300"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      {/* Chest body */}
+      <path
+        d="M15 31H49V46C49 48.2 47.2 50 45 50H19C16.8 50 15 48.2 15 46V31Z"
+        className="fill-slate-950/95 stroke-violet-400"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      {/* Gold trim & corner chevrons */}
+      <path
+        d="M15 31H49M22 18V50M42 18V50"
+        className="stroke-amber-300/60"
+        strokeWidth="1.6"
+      />
+      {/* Epic hexagonal core lock */}
+      <polygon
+        points="32,24 38.5,28 38.5,35.5 32,39.5 25.5,35.5 25.5,28"
+        className={
+          isUnlocked
+            ? 'fill-violet-400/35 stroke-amber-300'
+            : 'fill-slate-900 stroke-violet-300/85'
+        }
+        strokeWidth="1.8"
+      />
+      <polygon
+        points="32,28 35,31.75 32,35.5 29,31.75"
+        className={isUnlocked ? 'fill-amber-200' : 'fill-violet-300'}
+      />
+    </svg>
+  );
+}
